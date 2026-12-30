@@ -26,7 +26,8 @@ export function Attachment({ path, description, onOpen }: { path: string; descri
       {url && type && <img src={url} alt={titleOf(path)} />}
       <p>
         {description && <button className="primary" onClick={() => onOpen(description)}>Ler em Markdown</button>}
-        {url && <a className="button" href={url} download={path.slice(path.lastIndexOf('/') + 1)}>Baixar original</a>}
+        {window.brain.share && <button className="button" onClick={() => window.brain.share!(path).catch(error => alert(`Não foi possível compartilhar: ${error.message}`))}>Compartilhar original</button>}
+        {url && !window.brain.share && <a className="button" href={url} download={path.slice(path.lastIndexOf('/') + 1)}>Baixar original</a>}
       </p>
       {!description && <p className="hint">Sem descrição ainda. Sua IA pode criar o arquivo .desc.md ao lado deste.</p>}
     </div>

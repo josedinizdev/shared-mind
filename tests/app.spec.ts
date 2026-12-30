@@ -67,7 +67,7 @@ test('a refused token is explained', async ({ page, server }) => {
   await page.getByLabel('Repositório').fill(server.url)
   await page.getByLabel('Token de acesso').fill('errado')
   await page.getByRole('button', { name: 'Conectar' }).click()
-  await expect(page.getByRole('alert')).toContainText('recusou o token')
+  await expect(page.locator('.connect [role=alert]')).toContainText('recusou o token')
   await fits(page)
 })
 
@@ -168,7 +168,7 @@ test('a conflict keeps both versions and says so', async ({ app, server }) => {
   writeFileSync(join(ai.cwd, 'notes/Fontes.md'), 'da IA\n')
   ai.push()
   await sync(app)
-  await expect(app.getByRole('alert')).toContainText('Fontes (conflito')
+  await expect(app.locator('.notice')).toContainText('Fontes (conflito')
   await expect(editor(app)).toHaveText('da IA')
   await fits(app)
 })
@@ -228,4 +228,40 @@ test('touch targets and screens on this size', async ({ app }) => {
   await press(app, 'Arquivos')
   await fits(app)
   await app.screenshot({ path: `test-results/telas/${test.info().project.name}-arquivos.png` })
+})
+
+test('a title with a slash is refused, and one left by a shortcut is kept', async ({ app }) => {
+  const title = app.getByRole('textbox', { name: 'Título' })
+  await openNote(app, 'Fontes')
+  await title.fill('Reunião 12/05')
+  await title.press('Enter')
+  await expect(app.locator('.notice')).toContainText('não pode ter')
+  await expect(title).toHaveValue('Fontes')
+  await title.fill('Tipos')
+  await app.keyboard.press('Control+g')
+  await openNote(app, 'Tipos')
+})
+
+test('a dropped file is attached and not pasted into the note', async ({ app }) => {
+  await openNote(app, 'Fontes')
+  const files = await app.evaluateHandle(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(['nome,papel'], 'Equipe.csv'))
+    data.items.add(new File(['x'], 'ruim #1.csv'))
+    return data
+  })
+  await editor(app).dispatchEvent('drop', { dataTransfer: files })
+  await expect(app.locator('.notice')).toContainText('ruim #1.csv')
+  await expect(app.getByRole('button', { name: 'Ler em Markdown' })).toBeVisible()
+  await openNote(app, 'Fontes')
+  await expect(editor(app)).toHaveText('Perguntar para Ana Souza.')
+})
+
+test('a link being edited can be clicked to be fixed', async ({ app }) => {
+  await openNote(app, 'Fontes')
+  await editor(app).click()
+  await app.keyboard.press('Control+a')
+  await app.keyboard.type('ver [[Ana Suza]] ')
+  await editor(app).getByText('Ana Suza').click()
+  await expect(app.getByRole('textbox', { name: 'Título' })).toHaveValue('Fontes')
 })

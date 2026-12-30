@@ -9,7 +9,7 @@ export interface Link {
 
 /** Blanks code out, keeping every offset. */
 export const maskCode = (text: string) =>
-  text.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^\1[`~]*[ \t]*$|$(?![\s\S]))|(`+)(?!`)[^\n]*?[^`\n]\2(?!`)/gm, code =>
+  text.replace(/^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|$(?![\s\S]))|(?<!`)(`+)(?!`)[^\n]*?[^`\n]\2(?!`)/gm, code =>
     code.replace(/[^\n]/g, ' '))
 
 export function parseLinks(text: string): Link[] {

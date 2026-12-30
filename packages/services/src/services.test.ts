@@ -249,3 +249,74 @@ test('attachments get a .desc.md, whether added in the app or pushed by the AI',
   assert.equal((await brain.files()).includes('files/Equipe.csv'), false)
   assert.equal(await textIn(brain, 'files/Equipe.desc.md'), undefined)
 })
+
+test('a first connection that fails does not hold the device to that repository', async t => {
+  const { server, device } = await setup(t)
+  let writable = false
+  const brain = device({
+    http: { request: async r => (!writable && r.url.includes('receive-pack') ? { url: r.url, statusCode: 403, statusMessage: '', headers: {} } : http.request(r)) },
+  })
+  assert.equal((await brain.connect(server.url, TOKEN)).ok, false)
+  assert.equal(await brain.repository(), null)
+  const other = await brain.connect('http://127.0.0.1:1/x', TOKEN)
+  assert.equal(!other.ok && other.error, 'offline')
+  writable = true
+  assert.deepEqual(await brain.connect(server.url, TOKEN), done)
+})
+
+test('a refused token does not replace the one that works', async t => {
+  const { server, connected } = await setup(t)
+  const brain = await connected()
+  assert.equal((await brain.connect(server.url, 'errado')).ok, false)
+  assert.deepEqual(await brain.sync(), done)
+})
+
+test('damaged drafts are set aside and the synced notes still open', async t => {
+  const { server, connected } = await setup(t)
+  const dir = join(server.root, 'damaged')
+  const brain = await connected({ dir })
+  await brain.write('notes/a.md', 'salva')
+  await brain.sync()
+  fs.writeFileSync(join(dir, 'drafts.json'), '')
+  assert.equal(await textIn(brain, 'notes/a.md'), 'salva')
+  assert.ok(fs.readdirSync(dir).some(name => name.startsWith('drafts.json.damaged-')))
+})
+
+test('note names are unique in the whole brain', async t => {
+  const { connected } = await setup(t)
+  const brain = await connected()
+  await brain.write('people/Ana.md', '')
+  await assert.rejects(brain.write('inbox/ana.md', ''), /Já existe/)
+})
+
+test('a conflict is reported even when the push after it fails', async t => {
+  const { server, connected } = await setup(t)
+  let online = true
+  const brain = await connected({ http: { request: r => (online || !r.url.includes('receive-pack') ? http.request(r) : Promise.reject(new Error('caiu'))) } })
+  await brain.write('notes/n.md', 'base\n')
+  await brain.sync()
+  const ai = server.clone()
+  fs.writeFileSync(join(ai.cwd, 'notes/n.md'), 'IA\n')
+  ai.push()
+  await brain.write('notes/n.md', 'app\n')
+  online = false
+  assert.equal((await brain.sync()).ok, false)
+  online = true
+  const result = await brain.sync()
+  assert.ok(result.ok && result.conflicts.length === 1)
+})
+
+test('a description written by hand is recognized and never replaced', async t => {
+  const { server, connected } = await setup(t)
+  const brain = await connected()
+  const ai = server.clone()
+  fs.writeFileSync(join(ai.cwd, 'files/foto.png'), 'x')
+  fs.writeFileSync(join(ai.cwd, 'files/foto.desc.md'), 'um gato')
+  fs.writeFileSync(join(ai.cwd, 'files/dados.csv'), 'a,b')
+  fs.writeFileSync(join(ai.cwd, 'files/dados.desc.md'), 'resumo da IA')
+  ai.push()
+  await brain.sync()
+  assert.equal(await textIn(brain, 'files/dados.desc.md'), 'resumo da IA')
+  await brain.remove('files/foto.png')
+  assert.equal(await textIn(brain, 'files/foto.desc.md'), undefined)
+})

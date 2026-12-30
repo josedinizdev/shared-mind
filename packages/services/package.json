@@ -5,12 +5,17 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./convert": "./src/convert.ts"
+    "./convert": "./src/convert.ts",
+    "./webview": "./src/webview/index.ts"
   },
   "dependencies": {
+    "@capacitor/filesystem": "^9.0.0",
+    "buffer": "^6.0.3",
     "diff3": "^0.0.3",
     "isomorphic-git": "^1.47.2",
     "jszip": "^3.10.2",
-    "markitdown-ts": "^0.0.10"
+    "mammoth": "^1.13.1",
+    "markitdown-ts": "^0.0.10",
+    "pdf-parse": "^2.4.5"
   }
 }

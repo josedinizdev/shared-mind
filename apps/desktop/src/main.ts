@@ -51,7 +51,8 @@ function open() {
     const asked = win.webContents.executeJavaScript("dispatchEvent(new Event('pagehide'))").catch(() => {})
     Promise.race([asked, new Promise(done => setTimeout(done, 1000))])
       .then(() => new Promise(done => setTimeout(done, 100)))
-      .then(() => brain.repository())
+      // A sync on a dead connection could hold the queue for minutes, and nothing is typed during one.
+      .then(() => Promise.race([brain.repository(), new Promise(done => setTimeout(done, 5000))]))
       .finally(() => win.destroy())
   })
   win.loadFile(page)
@@ -63,7 +64,7 @@ else {
   app.on('second-instance', () => {
     const [win] = BrowserWindow.getAllWindows()
     if (win?.isMinimized()) win.restore()
-    win?.focus()
+    win?.show()
   })
   app.on('window-all-closed', () => app.quit())
   app.whenReady().then(() => {

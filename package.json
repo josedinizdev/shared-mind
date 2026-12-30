@@ -21,6 +21,7 @@
     "test": "node --test packages/*/src/*.test.ts",
     "typecheck": "tsc -p .",
     "build": "npm run build -w @shared-mind/desktop && npm run build -w @shared-mind/mobile",
+    "web": "npm run dev -w @shared-mind/web",
     "test:e2e": "npm run build && playwright test",
     "desktop": "npm start -w @shared-mind/desktop",
     "android": "npm run sync -w @shared-mind/mobile && npm exec -w @shared-mind/mobile -- cap run android"

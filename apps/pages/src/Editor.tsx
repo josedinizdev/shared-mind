@@ -65,12 +65,18 @@ export function Editor(props: Props) {
           markdown({ base: markdownLanguage }),
           syntaxHighlighting(highlight),
           EditorView.lineWrapping,
+          // Files belong to the app, which attaches them. The editor would paste their text.
+          EditorView.domEventHandlers({ drop: event => !!event.dataTransfer?.files.length }),
           EditorView.contentAttributes.of({ 'aria-label': 'Texto da nota', spellcheck: 'true' }),
           placeholder('Comece a escrever…'),
           livePreview(target => latest.current.exists(target), target => latest.current.onOpen(target)),
           lock.current.of(EditorState.readOnly.of(latest.current.readOnly)),
           EditorView.updateListener.of(update => {
-            if (update.docChanged && !update.transactions.some(tr => tr.annotation(external))) latest.current.onChange(update.state.doc.toString())
+            if (update.docChanged && !update.transactions.some(tr => tr.annotation(external))) {
+              const text = update.state.doc.toString()
+              // Keeps Windows line endings, or one edit would rewrite every line and conflict with the AI's.
+              latest.current.onChange(latest.current.text.includes('\r\n') ? text.replaceAll('\n', '\r\n') : text)
+            }
           }),
         ],
       }),
@@ -82,7 +88,7 @@ export function Editor(props: Props) {
   // Not on every new text: a render can carry text older than what was typed since, and would erase it.
   useEffect(() => {
     const editor = view.current!
-    if (editor.state.doc.toString() !== props.text) editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: props.text }, annotations: external.of(true) })
+    if (editor.state.doc.toString() !== props.text.replaceAll('\r\n', '\n')) editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: props.text }, annotations: external.of(true) })
   }, [props.revision])
 
   useEffect(() => {

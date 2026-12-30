@@ -40,8 +40,11 @@ const promises = {
     if (!(await stat(path)).isDirectory()) throw fail('ENOTDIR', path)
     return (await Filesystem.readdir(at(path))).files.map(file => file.name)
   },
-  async mkdir(path: string) {
-    if (await stat(path).catch(() => null)) throw fail('EEXIST', path)
+  async mkdir(path: string, options?: { recursive?: boolean }) {
+    if (await stat(path).catch(() => null)) {
+      if (options?.recursive) return
+      throw fail('EEXIST', path)
+    }
     await Filesystem.mkdir({ ...at(path), recursive: true })
   },
   async unlink(path: string) {

@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "incremental": true, "resolveJsonModule": true, "isolatedModules": true, "allowJs": true, "plugins": [{ "name": "next" }] },
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts", "../../packages/*/src/*.d.ts", "../../packages/model/src"],
+  "exclude": ["node_modules"]
+}

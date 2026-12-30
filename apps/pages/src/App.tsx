@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Command, FilePlus, Files, GitFork, House, Menu, PanelLeft, PanelRight, Paperclip, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import type { Note, SyncResult } from '@shared-mind/model'
-import { buildMap, folderOf, isNote, linkResolver, maskCode, titleOf } from '@shared-mind/utils'
+import { buildMap, descriptionOf, folderOf, isNote, isValidName, linkResolver, maskCode, titleOf } from '@shared-mind/utils'
 import { Attachment } from './Attachment.tsx'
 import { Connect, explain } from './Connect.tsx'
 import { Editor } from './Editor.tsx'
@@ -12,6 +12,11 @@ import { Palette, type Choice } from './Palette.tsx'
 
 const GRAPH = 'graph:'
 const small = () => matchMedia('(max-width: 768px)').matches
+/** A typed name becomes one file: a slash in it would silently make a folder. */
+function pathOf(folder: string, name: string) {
+  if (!isValidName(name)) throw new Error(`O nome "${name}" não pode ter \\ / : * ? " < > | # ^ [ ] nem começar ou terminar com ponto`)
+  return `${folder && `${folder}/`}${name}.md`
+}
 const messageOf = (error: unknown) => (error as Error).message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
 
 export function App() {
@@ -113,16 +118,15 @@ export function App() {
 
   const create = (path: string) => attempt(async () => {
     // Asks the disk, not the screen: writing over a note that is not on screen yet would erase it.
-    const existing = (await window.brain.load()).find(n => n.path.toLowerCase() === path.toLowerCase())
+    const existing = linkResolver((await window.brain.load()).map(n => n.path))(titleOf(path))
     if (!existing) await window.brain.write(path, '')
     await reload()
-    show(existing?.path ?? path)
+    show(existing ?? path)
   })
 
   function createIn(folder: string) {
-    const taken = new Set(paths.map(p => p.toLowerCase()))
     let path = `${folder}/Sem título.md`
-    for (let i = 2; taken.has(path.toLowerCase()); i++) path = `${folder}/Sem título ${i}.md`
+    for (let i = 2; resolve(titleOf(path)); i++) path = `${folder}/Sem título ${i}.md`
     setFresh(path)
     create(path)
   }
@@ -140,7 +144,7 @@ export function App() {
   }
 
   const rename = (from: string, name: string) => attempt(async () => {
-    const to = `${folderOf(from) && `${folderOf(from)}/`}${name}.md`
+    const to = pathOf(folderOf(from), name)
     // Locked, or a letter typed meanwhile would be saved under the old name.
     setBusy(true)
     try {
@@ -165,17 +169,24 @@ export function App() {
     setBusy(true)
     setStatus('Convertendo…')
     try {
-      let path = ''
+      let added = ''
+      const refused: string[] = []
       for (const file of chosen) {
-        if (isNote(file.name)) {
-          const taken = new Set((await window.brain.load()).map(n => n.path.toLowerCase()))
-          path = `inbox/${file.name}`
-          for (let i = 2; taken.has(path.toLowerCase()); i++) path = `inbox/${titleOf(file.name)} ${i}.md`
-          await window.brain.write(path, await file.text())
-        } else path = await window.brain.attach(file.name, new Uint8Array(await file.arrayBuffer()))
+        try {
+          if (isNote(file.name)) {
+            const taken = linkResolver((await window.brain.load()).map(n => n.path))
+            let path = `inbox/${file.name}`
+            for (let i = 2; taken(titleOf(path)); i++) path = `inbox/${titleOf(file.name)} ${i}.md`
+            await window.brain.write(path, await file.text())
+            added = path
+          } else added = await window.brain.attach(file.name, new Uint8Array(await file.arrayBuffer()))
+        } catch (error) {
+          refused.push(messageOf(error))
+        }
       }
       await reload()
-      show(path)
+      if (added) show(added)
+      if (refused.length) setNotice(refused.join('. '))
     } finally {
       setStatus('')
       setBusy(false)
@@ -220,6 +231,8 @@ export function App() {
       const command = key === 'p' ? { run: () => setPalette('commands') } : latest.current.find(c => c.key === key)
       if (!command) return
       event.preventDefault()
+      // React drops the blur of a field it removes, and with it a title typed and not confirmed.
+      if (document.activeElement?.matches('input.title')) (document.activeElement as HTMLElement).blur()
       command.run()
     }
     addEventListener('keydown', press)
@@ -279,7 +292,7 @@ export function App() {
         {icon('Sincronizar', syncIcon, () => sync())}
       </div>
 
-      {(left || right) && <div className="shade" onClick={() => { setLeft(null); setRight(false) }} />}
+      {(left || (right && note)) && <div className="shade" onClick={() => { setLeft(null); setRight(false) }} />}
 
       {left && (
         <aside className="left" aria-label={left === 'files' ? 'Painel de arquivos' : 'Painel de busca'}>
@@ -303,7 +316,7 @@ export function App() {
           <span className="where">{active === GRAPH ? 'Grafo' : !active ? 'Início' : active.replace(/\.md$/, '').split('/').join(' / ')}</span>
           {active && active !== GRAPH && icon('Apagar', <Trash2 />, () => remove(active))}
           <span className="menu">{icon('Comandos', <Command />, () => setPalette('commands'))}</span>
-          {icon('Links', <PanelRight />, () => setRight(!right), right)}
+          {note && icon('Links', <PanelRight />, () => setRight(!right), right)}
         </header>
 
         {active === GRAPH && <GraphView map={map} onOpen={open} current={tabs.findLast(t => t !== GRAPH)} />}
@@ -317,7 +330,7 @@ export function App() {
           <article key={active}>
             <h1 className="title">{titleOf(active)}</h1>
             <Attachment path={active} onOpen={show}
-              description={notes.find(n => folderOf(n.path) === folderOf(active) && n.text.startsWith(`---\nsource: ${titleOf(active)}\n`))?.path} />
+              description={notes.find(n => n.path === descriptionOf(active, at => notes.find(n => n.path === at)?.text))?.path} />
           </article>
         )}
         {!active && (
@@ -332,13 +345,11 @@ export function App() {
         )}
       </main>
 
-      {right && (
+      {right && note && (
         <aside className="right" aria-label="Links da nota">
-          {note ? <>
-            {links('Citada por', backlinks.map(e => e.from))}
-            {links('Links', outgoing.map(e => e.to))}
-            {links('Ligações sugeridas', suggested.map(e => (e.from === active ? e.to : e.from)))}
-          </> : <p className="hint">Abra uma nota para ver os links dela.</p>}
+          {links('Citada por', backlinks.map(e => e.from))}
+          {links('Links', outgoing.map(e => e.to))}
+          {links('Ligações sugeridas', suggested.map(e => (e.from === active ? e.to : e.from)))}
         </aside>
       )}
 
@@ -358,7 +369,7 @@ export function App() {
       </nav>
 
       {palette === 'notes' && (
-        <Palette hint="Abrir ou criar nota" onClose={() => setPalette(undefined)} onCreate={name => create(`inbox/${name}.md`)}
+        <Palette hint="Abrir ou criar nota" onClose={() => setPalette(undefined)} onCreate={name => attempt(async () => create(pathOf('inbox', name)))}
           choices={paths.map(path => ({ label: titleOf(path), detail: folderOf(path), run: () => show(path) }))} />
       )}
       {palette === 'commands' && <Palette hint="Escolha um comando" onClose={() => setPalette(undefined)} choices={commands} />}

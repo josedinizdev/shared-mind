@@ -1,6 +1,6 @@
 import git, { type HttpClient, type PromiseFsClient } from 'isomorphic-git'
 import type { BrainApi, Change, Note, SyncError, SyncResult } from '@shared-mind/model'
-import { buildMap, byText, isAttachment, isConvertible, isNote, isSafePath, isValidName, mapFiles, renameLinks, titleOf } from '@shared-mind/utils'
+import { buildMap, byText, descriptionOf, isAttachment, isConvertible, isNote, isSafePath, isValidName, linkResolver, mapFiles, renameLinks, titleOf } from '@shared-mind/utils'
 import { defaultFiles } from './defaults.ts'
 import { conflictPath, mergeText } from './merge.ts'
 
@@ -48,6 +48,8 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
   const texts = new Map<string, string>()
   /** Commits this app made since the last push, still free to be replaced. */
   const unpushed = new Set<string>()
+  /** Conflict copies the person was not told about yet, because the sync failed after making them. */
+  const unreported: string[] = []
 
   // One operation at a time: a write in the middle of a sync could be based on a replaced version.
   let last: Promise<unknown> = Promise.resolve()
@@ -133,7 +135,9 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
       try {
         return JSON.parse(await io.readFile(file, 'utf8'))
       } catch (error) {
-        if (!isMissing(error)) throw error
+        // A power cut can leave the file empty. Set it aside: the synced notes must still open.
+        if (error instanceof SyntaxError) await io.rename(file, `${draftsFile}.damaged-${Date.now()}`)
+        else if (!isMissing(error)) throw error
       }
     }
     return {}
@@ -168,14 +172,6 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
     return files
   }
 
-  /** Contrato.pdf gets Contrato.desc.md, or Contrato.pdf.desc.md when another file took that name. */
-  function descriptionOf(path: string, textAt: (path: string) => string | undefined) {
-    const name = path.slice(path.lastIndexOf('/') + 1)
-    const options = [`${path.replace(/\.[^./]+$/, '')}.desc.md`, `${path}.desc.md`]
-    const own = options.find(option => textAt(option)?.startsWith(`---\nsource: ${name}\n`))
-    return own ?? options.find(option => textAt(option) === undefined)
-  }
-
   async function describe(path: string, oid: string) {
     const name = path.slice(path.lastIndexOf('/') + 1)
     let body: string
@@ -191,9 +187,10 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
   }
 
   function checkNew(path: string, notes: Note[], replacing?: string) {
-    if (!isSafePath(path) || !isNote(path) || !isValidName(titleOf(path))) throw new Error(`Nome de nota inválido: ${path}`)
-    const same = (other: string) => other.toLowerCase() === path.toLowerCase()
-    if (notes.some(note => same(note.path) && note.path !== replacing)) throw new Error(`Já existe uma nota em ${path}`)
+    if (!isSafePath(path) || !isNote(path) || !path.split('/').every(isValidName)) throw new Error(`Nome de nota inválido: ${path}`)
+    // Unique in the whole brain: links carry only the name, and a second one would steal them.
+    const same = linkResolver(notes.map(note => note.path).filter(other => other !== replacing))(titleOf(path))
+    if (same) throw new Error(`Já existe uma nota com esse nome: ${same}`)
   }
 
   async function commitDrafts() {
@@ -268,7 +265,9 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
     const notes = new Map((await notesIn(files)).map(note => [note.path, note.text]))
     for (const [path, { oid }] of [...files].filter(([path]) => isAttachment(path) && isConvertible(path))) {
       const description = descriptionOf(path, at => notes.get(at))
-      if (!description || notes.get(description)?.includes(`\nsource-hash: ${oid}\n`)) continue
+      const known = description && notes.get(description)
+      // Without a hash someone wrote it by hand, and it is not ours to replace.
+      if (!description || (known !== undefined && (!known.includes('\nsource-hash: ') || known.includes(`\nsource-hash: ${oid}\n`)))) continue
       const text = await describe(path, oid)
       notes.set(description, text)
       files.set(description, await entryOf(text))
@@ -290,13 +289,12 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
   }
 
   async function run(push: boolean, withDefaults = false): Promise<SyncResult> {
-    const conflicts: string[] = []
     try {
       if (!(await config(`remote.${remote}.url`))) throw new BrainError('failed', 'Nenhum repositório conectado')
       await commitDrafts()
       for (let attempt = 1; ; attempt++) {
         await fetch()
-        conflicts.push(...(await mergeRemote()))
+        unreported.push(...(await mergeRemote()))
         if (!push) break
         await writeGenerated(withDefaults)
         const name = await branch()
@@ -310,7 +308,7 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
           if (attempt === 3 || !['PushRejectedError', 'GitPushError'].includes((error as { code: string }).code)) throw error
         }
       }
-      return { ok: true, conflicts }
+      return { ok: true, conflicts: unreported.splice(0) }
     } catch (error) {
       return failure(error)
     }
@@ -320,9 +318,11 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
     repository: () => exclusive(async () => ((await head()) && (await config(`remote.${remote}.url`))) || null),
 
     connect: (address, newToken) => exclusive(async () => {
-      try {
+      const previous = await token.get().catch(() => null)
+      const connected = await head()
+      const attempt = async (): Promise<SyncResult> => {
         const url = cleanUrl(address)
-        const current = (await head()) && (await config(`remote.${remote}.url`))
+        const current = connected && (await config(`remote.${remote}.url`))
         if (current && current !== url) throw new BrainError('other-repo', `Este aparelho já usa ${current}`)
         await token.set(newToken.trim())
         const refs = await git.listServerRefs({ ...network, url, prefix: 'HEAD', symrefs: true })
@@ -333,10 +333,15 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
           await git.addRemote({ ...repo, remote, url, force: true })
           await git.setConfig({ ...repo, path: 'sharedmind.branch', value: name })
         }
-      } catch (error) {
-        return failure(error)
+        return run(true, true)
       }
-      return run(true, true)
+      const result = await attempt().catch(failure)
+      if (!result.ok) {
+        // A refused token must not replace the one that works, nor a mistyped address hold the device.
+        if (previous) await token.set(previous)
+        if (!connected) for (const ref of await git.listRefs({ ...repo, filepath: 'refs' }).catch(() => [])) await git.deleteRef({ ...repo, ref: `refs/${ref}` })
+      }
+      return result
     }),
 
     load: () => exclusive(load),

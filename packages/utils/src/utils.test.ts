@@ -69,3 +69,7 @@ test('the map files do not depend on note order, and an empty brain works', () =
   assert.deepEqual(mapFiles(buildMap(notes)), mapFiles(buildMap([...notes].reverse())))
   assert.match(mapFiles(buildMap([]))[1].text, /0 notas/)
 })
+
+test('inline triple backticks do not swallow the links after them', () => {
+  assert.deepEqual(parseLinks('```npm i``` instala\n[[Ana]]\n   ```js\n[[x]]\n   ```\n[[Fim]]').map(l => l.target), ['Ana', 'Fim'])
+})

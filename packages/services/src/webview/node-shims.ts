@@ -5,6 +5,8 @@ export const exec = () => {}
 export const promisify = (f: unknown) => f
 export const extname = (path: string) => /(?<=[^/])\.[^./]*$/.exec(path)?.[0] ?? ''
 export const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+/** For `unzipper`, used only to open .zip files. */
+export const Open = {}
 export const generateText = () => Promise.reject(new Error('indisponível'))
 export class PassThrough {}
 export const URL = globalThis.URL
@@ -14,4 +16,9 @@ export class JSDOM {
     this.window = { document: new DOMParser().parseFromString(html, 'text/html') }
   }
 }
-export default { existsSync, extname, basename }
+const never = (): never => { throw new Error('indisponível fora do Node') }
+export {
+  never as readFileSync, never as createReadStream, never as mkdtemp, never as unlink, never as rmdir, never as readFile, never as writeFile,
+  never as tmpdir, never as join, never as resolve, never as fileURLToPath, never as inspect,
+}
+export default { existsSync, extname, basename, readFileSync: never }

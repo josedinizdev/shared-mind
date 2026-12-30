@@ -24,3 +24,16 @@ export const isConvertible = (path: string) => /\.(pdf|docx|xlsx|pptx|html?|csv|
 
 export const isAttachment = (path: string) =>
   !/\.md$/i.test(path) && !path.startsWith('graph/') && !/(^|\/)\./.test(path)
+
+/**
+ * Where the description of a file is, or should go: Contrato.pdf has Contrato.desc.md,
+ * or Contrato.pdf.desc.md when that name describes another file.
+ */
+export function descriptionOf(path: string, textAt: (path: string) => string | undefined) {
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  const options = [`${path.replace(/\.[^./]+$/, '')}.desc.md`, `${path}.desc.md`]
+  const source = (text: string) => /^---\r?\nsource: (.*?)\r?\n/.exec(text)?.[1]
+  // One written by the AI may have no header, and then its name is enough.
+  return options.find(option => (source(textAt(option) ?? '') ?? name) === name && textAt(option) !== undefined)
+    ?? options.find(option => textAt(option) === undefined)
+}

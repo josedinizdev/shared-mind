@@ -39,7 +39,13 @@ Não repita a lista na nota da pessoa: o app já mostra ali os projetos que a ci
 \`Contrato.pdf\` tem ao lado \`Contrato.desc.md\`, com o conteúdo em Markdown. Leia o \`.desc.md\` em vez do original e ligue notas a ele com \`[[Contrato.desc]]\`.
 
 - O app cria o \`.desc.md\` de PDF, DOCX, XLSX, PPTX, HTML, CSV e IPYNB, e o refaz se o original mudar. Suas anotações devem ir em outra nota.
-- Para imagens, áudio e outros formatos, crie você o \`.desc.md\`, descrevendo o conteúdo.
+- Para imagens, áudio e outros formatos, crie você o \`.desc.md\`, descrevendo o conteúdo. Comece com:
+
+\`\`\`
+---
+source: foto.png
+---
+\`\`\`
 
 ## Regras
 

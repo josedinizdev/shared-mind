@@ -87,7 +87,7 @@ function decorate(view: EditorView, exists: (target: string) => boolean): Decora
   for (const link of parseLinks(state.doc.toString())) {
     const attributes = { 'data-target': link.target }
     const name = `cm-wikilink${exists(link.target) ? '' : ' missing'}`
-    if (editing(link.start, link.end)) out.push(Decoration.mark({ class: name, attributes }).range(link.start, link.end))
+    if (editing(link.start, link.end)) out.push(Decoration.mark({ class: `${name} raw`, attributes }).range(link.start, link.end))
     else {
       const from = state.sliceDoc(link.start, link.end).lastIndexOf('|') + 1 || 2
       const to = link.end - 2
@@ -116,6 +116,8 @@ export const livePreview = (exists: (target: string) => boolean, open: (target: 
         mousedown(event) {
           const link = (event.target as HTMLElement).closest<HTMLElement>('.cm-wikilink')
           if (!link || event.button !== 0) return false
+          // On the line being edited a click places the cursor, to fix the link.
+          if (link.classList.contains('raw') && !event.ctrlKey && !event.metaKey) return false
           event.preventDefault()
           open(link.dataset.target!)
           return true

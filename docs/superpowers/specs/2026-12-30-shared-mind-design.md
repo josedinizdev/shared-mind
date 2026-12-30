@@ -55,7 +55,8 @@ packages/
 apps/
   pages/      interface React + Vite, usada pelos dois apps
   desktop/    Electron: processo principal e preload
-  mobile/     Capacitor: adaptadores de fs, http e token
+  mobile/     Capacitor: adaptadores de http, token e compartilhamento
+  web/        Next.js: adaptadores de http e token
 ```
 
 TypeScript em tudo. Editor com CodeMirror e grafo com `force-graph`. **(proposta)**
@@ -82,6 +83,8 @@ interface BrainApi {
 
 - **Desktop:** `services` roda no processo principal, com o `fs` do Node. O preload publica `window.brain` com `contextBridge`, via IPC.
 - **Mobile:** `services` roda na webview, com `@capacitor/filesystem` e HTTP nativo, porque o GitHub não libera CORS para o Git. O app define `window.brain` antes de carregar a interface.
+
+- **Web:** o mesmo código da webview, com arquivos no IndexedDB e token no `localStorage`. Só uma aba por vez, garantida por Web Locks. O Git passa por um `rewrite` do Next, na mesma origem, limitado aos três caminhos do Git no `github.com`. Não há banco nem função de servidor.
 
 Busca e grafo são calculados em memória a partir de `load()`.
 
@@ -135,7 +138,7 @@ O `AGENTS.md` diz:
 - São aceitos `[[Nome]]`, `[[pasta/Nome]]`, `[[Nome|texto]]` e `[[Nome#seção]]`. Links em blocos de código são ignorados.
 - A busca do destino ignora maiúsculas. Com nomes repetidos, vale o primeiro caminho em ordem alfabética.
 - Link para nota inexistente vira um nó apagado no grafo; abri-lo cria a nota em `notes/`.
-- Notas novas nascem em `inbox/`.
+- Notas novas nascem em `inbox/`. O nome é único no cérebro inteiro, porque os links levam só o nome.
 - Renomear pelo app atualiza os links das outras notas.
 
 ## Pessoas em projetos
@@ -227,6 +230,7 @@ O app avisa quais cópias criou. Os commits usam o nome `Shared Mind Desktop` ou
 
 - O token fica cifrado: `safeStorage` no desktop, Keychain ou Keystore no celular. Sem cifra disponível no sistema, o app pede o token a cada abertura em vez de gravá-lo em texto puro.
 - `window.brain` nunca devolve o token, e ele não vai para logs nem para a configuração do Git.
+- Na web o token fica legível no perfil do navegador. A CSP só permite conexões com o próprio site.
 - `services` recusa caminhos absolutos, com `..` ou dentro de `.git`.
 - Electron com `contextIsolation` e `sandbox` ligados e `nodeIntegration` desligado.
 - O conteúdo das notas nunca é inserido como HTML.
@@ -235,7 +239,7 @@ O app avisa quais cópias criou. Os commits usam o nome `Shared Mind Desktop` ou
 
 - `utils`: links, grafo, mapa (inclusive saída idêntica em duas execuções), renomear e validação de caminho.
 - `services`: sincronização contra um servidor Git HTTP local, cobrindo repositório vazio, arquivos padrão já existentes, cada linha da tabela de conflitos, push recusado e falha no meio.
-- Telas com Playwright: o app mobile no navegador em 320, 412, 820 e 1440 px, e o Electron, todos contra um servidor Git real.
+- Telas com Playwright: o app mobile no navegador em 320, 412, 820 e 1440 px, a versão web em 412 e 1440 px, e o Electron, todos contra um servidor Git real.
 - Verificação manual em um computador e em um celular reais.
 
 ## Ordem de construção

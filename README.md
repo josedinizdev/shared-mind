@@ -1,6 +1,6 @@
 # Shared Mind
 
-Um cérebro em Markdown compartilhado entre você e suas IAs. O app, para desktop e Android, edita as notas e as sincroniza com um repositório do GitHub. A IA trabalha direto nesse repositório, guiada pelo `AGENTS.md` que o app cria.
+Um cérebro em Markdown compartilhado entre você e suas IAs. O app, para web, desktop e Android, edita as notas e as sincroniza com um repositório do GitHub. A IA trabalha direto nesse repositório, guiada pelo `AGENTS.md` que o app cria.
 
 ## Começar
 
@@ -15,6 +15,7 @@ Precisa do Node 24.
 ```bash
 npm install
 npm run desktop     # abre o app no computador
+npm run web         # abre em http://localhost:3000
 npm run android     # instala no aparelho conectado; precisa do Android SDK e do Java 21
 ```
 
@@ -26,7 +27,7 @@ Sem o Android SDK, o workflow **CI** do GitHub Actions gera o APK `shared-mind-a
 npm run typecheck
 npm test                               # regras, sincronização e conversão, com um servidor Git real
 npx playwright install chromium        # só na primeira vez
-npm run test:e2e                       # telas em celular, tablet, monitor e Electron
+npm run test:e2e                       # telas em celular, tablet, monitor, web e Electron
 ```
 
 Em Linux sem tela, use `xvfb-run -a npm run test:e2e`.
@@ -38,11 +39,20 @@ Em Linux sem tela, use `xvfb-run -a npm run test:e2e`.
 | `packages/model` | Tipos e o contrato `window.brain` |
 | `packages/utils` | Links, mapa e validação de nomes, sem dependência de plataforma |
 | `packages/services` | Git, conflitos, arquivos padrão e conversão de documentos |
-| `apps/pages` | Interface em React, a mesma nos dois apps |
+| `apps/pages` | Interface em React, a mesma em todos |
+| `apps/web` | Next.js |
 | `apps/desktop` | Electron |
 | `apps/mobile` | Capacitor |
 
 O design está em [docs/superpowers/specs](docs/superpowers/specs/2026-12-30-shared-mind-design.md).
+
+## Publicar a versão web na Vercel
+
+1. Em [vercel.com/new](https://vercel.com/new), importe este repositório.
+2. Em **Root Directory**, escolha `apps/web`. O resto fica como a Vercel sugere, sem variáveis de ambiente nem banco.
+3. Clique em **Deploy**.
+
+As notas e o token ficam só no navegador de quem usa. O GitHub não aceita Git vindo direto de uma página, então as chamadas passam pelo seu site, que as repassa sem guardar nada. Limpar os dados do navegador apaga o que ainda não foi sincronizado. Não use em computador compartilhado: o token fica legível no perfil do navegador.
 
 ## Gerar o instalador do desktop
 

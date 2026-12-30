@@ -1,4 +1,4 @@
-import mammoth from '../../../node_modules/mammoth/lib/index.js'
+import mammoth from '../../../../node_modules/mammoth/lib/index.js'
 
 // In a browser mammoth takes an ArrayBuffer, but markitdown-ts always gives it a Node Buffer.
 export default {
