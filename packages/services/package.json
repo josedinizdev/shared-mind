@@ -1,0 +1,16 @@
+{
+  "name": "@shared-mind/services",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./convert": "./src/convert.ts"
+  },
+  "dependencies": {
+    "diff3": "^0.0.3",
+    "isomorphic-git": "^1.47.2",
+    "jszip": "^3.10.2",
+    "markitdown-ts": "^0.0.10"
+  }
+}

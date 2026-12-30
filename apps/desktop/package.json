@@ -1,0 +1,49 @@
+{
+  "name": "@shared-mind/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  },
+  "productName": "Shared Mind",
+  "description": "Notas em Markdown, compartilhadas com a sua IA pelo GitHub",
+  "author": "José Diniz",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "npm run build -w @shared-mind/pages && node build.mjs",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder"
+  },
+  "build": {
+    "appId": "dev.josediniz.sharedmind",
+    "files": [
+      "dist"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ]
+    },
+    "executableName": "shared-mind"
+  },
+  "dependencies": {
+    "jszip": "^3.10.2",
+    "markitdown-ts": "^0.0.10"
+  }
+}
