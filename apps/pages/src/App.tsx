@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Command, FilePlus, Files, GitFork, House, Menu, PanelLeft, PanelRight, Paperclip, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import type { Note, SyncResult } from '@shared-mind/model'
 import { buildMap, descriptionOf, folderOf, isNote, isValidName, linkResolver, maskCode, titleOf } from '@shared-mind/utils'
@@ -42,7 +42,10 @@ export function App() {
 
   const paths = useMemo(() => [...notes.map(n => n.path), ...files], [notes, files])
   const resolve = useMemo(() => linkResolver(paths), [paths])
-  const mapped = useDeferredValue(notes)
+  // The map reads every note, too slow for each key on a phone. It follows the saves instead.
+  const [mapped, setMapped] = useState<Note[]>([])
+  const shown = useRef(notes)
+  shown.current = notes
   const map = useMemo(() => buildMap(mapped, files), [mapped, files])
   const note = notes.find(n => n.path === active)
 
@@ -50,7 +53,9 @@ export function App() {
     const [nextNotes, nextFiles] = [await window.brain.load(), await window.brain.files()]
     const known = new Set([...nextNotes.map(n => n.path), ...nextFiles, GRAPH])
     // What is being typed is newer than the disk.
-    setNotes(nextNotes.map(note => ({ ...note, text: pending.current.get(note.path) ?? note.text })))
+    const current = nextNotes.map(note => ({ ...note, text: pending.current.get(note.path) ?? note.text }))
+    setNotes(current)
+    setMapped(current)
     setFiles(nextFiles)
     setVersion(version => version + 1)
     setTabs(tabs => tabs.filter(tab => known.has(tab)))
@@ -60,6 +65,7 @@ export function App() {
   /** Writes what was typed. An edit stays pending until the write succeeds. */
   async function flush() {
     clearTimeout(timer.current)
+    if (pending.current.size) setMapped(shown.current)
     // All at once, not one after the other: the app may be closing.
     await Promise.all([...pending.current].map(async ([path, text]) => {
       await window.brain.write(path, text)
