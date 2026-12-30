@@ -49,7 +49,7 @@ O design está em [docs/superpowers/specs](docs/superpowers/specs/2026-12-30-sha
 ## Publicar a versão web na Vercel
 
 1. Em [vercel.com/new](https://vercel.com/new), importe este repositório.
-2. Em **Root Directory**, escolha `apps/web`. O resto fica como a Vercel sugere, sem variáveis de ambiente nem banco.
+2. Deixe o **Root Directory** na raiz. O `vercel.json` publica só o `apps/web`, sem variáveis de ambiente nem banco.
 3. Clique em **Deploy**.
 
 As notas e o token ficam só no navegador de quem usa. O GitHub não aceita Git vindo direto de uma página, então as chamadas passam pelo seu site, que as repassa sem guardar nada. Limpar os dados do navegador apaga o que ainda não foi sincronizado. Não use em computador compartilhado: o token fica legível no perfil do navegador.

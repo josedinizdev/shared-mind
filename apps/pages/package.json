@@ -11,6 +11,8 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.5",
     "@lezer/highlight": "^1.2.5",
+    "@shared-mind/model": "*",
+    "@shared-mind/utils": "*",
     "codemirror": "^6.0.2",
     "diff": "^10.0.1",
     "force-graph": "^1.52.1",
