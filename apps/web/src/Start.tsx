@@ -13,18 +13,21 @@ window.brain = createWebviewBrain({
   },
 })
 
+// Two tabs on the same storage would overwrite each other's edits. The lock lasts as long as the page.
+// Asked for once per page: React runs effects twice in development, and the second request would find the first.
+const only = new Promise<boolean>(resolve => {
+  navigator.locks.request('shared-mind', { ifAvailable: true }, lock => {
+    resolve(!!lock)
+    return lock ? new Promise(() => {}) : undefined
+  })
+})
+
 export function Start() {
   const [mine, setMine] = useState<boolean>()
   useEffect(() => {
     // Asks the browser not to clear the notes when the disk gets full.
     navigator.storage?.persist?.()
-    // Two tabs on the same storage would overwrite each other's edits. The lock lasts as long as the tab.
-    const leaving = new AbortController()
-    navigator.locks.request('shared-mind', { ifAvailable: true }, async lock => {
-      setMine(!!lock)
-      if (lock) await new Promise(done => leaving.signal.addEventListener('abort', done))
-    })
-    return () => leaving.abort()
+    only.then(setMine)
   }, [])
   if (mine === undefined) return null
   if (mine) return <App />
