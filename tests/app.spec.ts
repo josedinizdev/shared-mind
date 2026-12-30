@@ -71,6 +71,14 @@ test('a refused token is explained', async ({ page, server }) => {
   await fits(page)
 })
 
+test('the token guide opens the forms of GitHub filled in', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'Criar repositório no GitHub' })).toHaveAttribute('href', /github\.com\/new\?.*visibility=private/)
+  await expect(page.getByRole('link', { name: 'Criar token no GitHub' })).toHaveAttribute('href', /personal-access-tokens\/new\?.*contents=write/)
+  await expect(page.getByRole('img', { name: /Only select repositories/ })).toBeVisible()
+  await fits(page)
+})
+
 test('home shows each commit and what it did', async ({ app, server }) => {
   const ai = server.clone()
   writeFileSync(join(ai.cwd, 'notes/Fontes.md'), 'Usar Inter.\n')

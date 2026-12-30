@@ -5,7 +5,10 @@ Um cérebro em Markdown compartilhado entre você e suas IAs. O app, para web, d
 ## Começar
 
 1. Crie no GitHub um repositório vazio e privado para as notas, separado deste.
-2. Crie um token em Settings, Developer settings, Fine-grained tokens. Escolha só esse repositório e a permissão **Contents: Read and write**.
+2. Crie o token por [este link](https://github.com/settings/personal-access-tokens/new?name=Shared+Mind&description=Notas+do+Shared+Mind&expires_in=365&contents=write), que já preenche nome, validade de 365 dias e permissão:
+   - Em **Repository access**, marque **Only select repositories** e escolha só o repositório das notas.
+   - Em **Permissions**, confira **Contents: Read and write**.
+   - Clique em **Generate token** e copie o código `github_pat_…`. Ele só aparece uma vez.
 3. Abra o app e informe o endereço e o token.
 
 ## Rodar

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { SyncResult } from '@shared-mind/model'
+import { TokenGuide } from './TokenGuide.tsx'
 
 export const explain = (result: SyncResult & { ok: false }) =>
   ({
@@ -38,12 +39,10 @@ export function Connect({ url, reason, onDone, onCancel }: { url?: string; reaso
           Token de acesso
           <input name="token" type="password" required autoFocus={!!url} autoComplete="off" />
         </label>
-        <p className="hint">
-          No GitHub: Settings, Developer settings, Fine-grained tokens. Escolha só esse repositório e dê a permissão Contents: Read and write.
-        </p>
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Conectando…' : 'Conectar'}</button>
         {onCancel && <button type="button" onClick={onCancel}>Cancelar</button>}
+        <TokenGuide open={!url} />
       </form>
     </main>
   )

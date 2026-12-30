@@ -15,6 +15,9 @@ test('desktop: connect, write, convert, sync, close and reopen', async () => {
   try {
     let page = await app.firstWindow()
     expect(await page.evaluate(() => typeof (globalThis as { require?: unknown }).require)).toBe('undefined')
+    await app.evaluate(({ shell }) => { shell.openExternal = async url => { (globalThis as { opened?: string }).opened = url } })
+    await page.getByRole('link', { name: 'Criar token no GitHub' }).click()
+    await expect.poll(() => app.evaluate(() => (globalThis as { opened?: string }).opened)).toContain('https://github.com/settings/personal-access-tokens/new')
     await page.getByLabel('Repositório').fill(server.url)
     await page.getByLabel('Token de acesso').fill(TOKEN)
     await page.getByRole('button', { name: 'Conectar' }).click()

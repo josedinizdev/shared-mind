@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, ipcMain, Menu, safeStorage } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, safeStorage, shell } from 'electron'
 import http from 'isomorphic-git/http/node'
 import { createBrain, type Platform } from '@shared-mind/services'
 import { methods } from './methods.ts'
@@ -42,7 +42,11 @@ function open() {
     width: 1280, height: 800, minWidth: 360, minHeight: 480, backgroundColor: '#1e1e1e',
     webPreferences: { preload: join(import.meta.dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false },
   })
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // Only the links of the token guide leave the app, and they open in the browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://github.com/')) shell.openExternal(url)
+    return { action: 'deny' }
+  })
   win.webContents.on('will-navigate', event => event.preventDefault())
   win.on('close', event => {
     // The page writes half a second after typing stops. Ask for it now, and wait for the write to land.
