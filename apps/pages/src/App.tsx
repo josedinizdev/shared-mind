@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Command, FilePlus, Files, GitFork, House, Menu, PanelLeft, PanelRight, Link2, Paperclip, RefreshCw, Search, Trash2, X } from 'lucide-react'
+import { Command, FilePlus, Files, GitBranch, GitFork, House, Menu, PanelLeft, PanelRight, Link2, Paperclip, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import type { Note, SyncResult } from '@shared-mind/model'
 import { buildMap, descriptionOf, folderOf, isNote, isValidName, linkResolver, maskCode, titleOf } from '@shared-mind/utils'
 import { Attachment } from './Attachment.tsx'
@@ -9,6 +9,8 @@ import { Explorer } from './Explorer.tsx'
 import { GraphView } from './GraphView.tsx'
 import { Home } from './Home.tsx'
 import { Palette, type Choice } from './Palette.tsx'
+import { Popup } from './Popup.tsx'
+import { SourceControl } from './SourceControl.tsx'
 
 const GRAPH = 'graph:'
 const small = () => matchMedia('(max-width: 768px)').matches
@@ -32,7 +34,7 @@ export function App() {
   const [files, setFiles] = useState<string[]>([])
   const [tabs, setTabs] = useState<string[]>([])
   const [active, setActive] = useState<string>()
-  const [left, setLeft] = useState<'files' | 'search' | null>(small() ? null : 'files')
+  const [left, setLeft] = useState<'files' | 'search' | 'git' | null>(small() ? null : 'files')
   const [right, setRight] = useState(() => matchMedia('(min-width: 1100px)').matches)
   const [palette, setPalette] = useState<'notes' | 'commands'>()
   const [busy, setBusy] = useState(false)
@@ -107,6 +109,19 @@ export function App() {
       if (result.error === 'auth') setAsking(true)
       setNotice(explain(result))
     }
+  }
+
+  /** Git reset --hard: only after the person confirmed, and only once GitHub answered. */
+  async function reset() {
+    if (busy) return
+    setBusy(true)
+    setStatus('Restaurando…')
+    await attempt(async () => {
+      finished(await window.brain.reset())
+      await reload()
+      setRevision(revision => revision + 1)
+    })
+    setBusy(false)
   }
 
   async function sync(how: 'pull' | 'sync' = 'sync') {
@@ -255,6 +270,13 @@ export function App() {
     })
   }
 
+  // Failures from the editors and other screens arrive here, to show in the same popup.
+  useEffect(() => {
+    const show = (event: Event) => setNotice((event as CustomEvent<string>).detail)
+    addEventListener('brain-error', show)
+    return () => removeEventListener('brain-error', show)
+  }, [])
+
   useEffect(() => {
     window.brain.repository().then(async url => {
       if (url) await reload()
@@ -276,6 +298,7 @@ export function App() {
     { label: 'Abrir nota', key: 'o', run: () => setPalette('notes') },
     { label: 'Abrir grafo', key: 'g', run: () => show(GRAPH) },
     { label: 'Buscar em todas as notas', key: 'shift+f', run: () => setLeft('search') },
+    { label: 'Controle de versão (commit, push e merge)', run: () => setLeft('git') },
     { label: 'Sincronizar', key: 'shift+s', run: () => sync() },
     { label: 'Adicionar arquivo', run: () => picker.current!.click() },
     { label: 'Adicionar link', run: () => attachLink() },
@@ -302,9 +325,7 @@ export function App() {
     return () => removeEventListener('keydown', press)
   }, [])
 
-  const toast = notice && (
-    <div className="notice" role="alert"><span>{notice}</span><button className="icon" aria-label="Fechar aviso" onClick={() => setNotice('')}><X /></button></div>
-  )
+  const toast = notice && <Popup key={notice} message={notice} onClose={() => setNotice('')} />
   if (url === undefined) return <>{toast}</>
   if (!url || asking) {
     return (
@@ -338,6 +359,8 @@ export function App() {
   const icon = (label: string, picture: ReactNode, run: () => void, pressed?: boolean) => (
     <button className="icon" aria-label={label} title={label} aria-pressed={pressed} onClick={run}>{picture}</button>
   )
+  // New things start in the folder of what is open, so "Novo" lands where the person already is.
+  const here = active && active !== GRAPH && folderOf(active) ? folderOf(active) : 'inbox'
   const syncIcon = <RefreshCw className={busy ? 'spin' : ''} />
 
   return (
@@ -348,7 +371,8 @@ export function App() {
         {icon('Início', <House />, () => show(), !active)}
         {icon('Arquivos', <PanelLeft />, () => setLeft(left === 'files' ? null : 'files'), left === 'files')}
         {icon('Buscar', <Search />, () => setLeft(left === 'search' ? null : 'search'), left === 'search')}
-        {icon('Nova nota', <FilePlus />, () => createIn('inbox'))}
+        {icon('Controle de versão', <GitBranch />, () => setLeft(left === 'git' ? null : 'git'), left === 'git')}
+        {icon('Novo', <FilePlus />, () => setMenu(here))}
         {icon('Grafo', <GitFork />, () => show(GRAPH), active === GRAPH)}
         {icon('Adicionar arquivo', <Paperclip />, () => picker.current!.click())}
         {icon('Adicionar link', <Link2 />, () => attachLink())}
@@ -359,8 +383,10 @@ export function App() {
       {(left || (right && note)) && <div className="shade" onClick={() => { setLeft(null); setRight(false) }} />}
 
       {left && (
-        <aside className="left" aria-label={left === 'files' ? 'Painel de arquivos' : 'Painel de busca'}>
-          {left === 'files' ? <Explorer paths={paths} current={active} onOpen={show} onCreate={setMenu} /> : (
+        <aside className="left" aria-label={left === 'files' ? 'Painel de arquivos' : left === 'git' ? 'Painel de controle de versão' : 'Painel de busca'}>
+          {left === 'files' ? <Explorer paths={paths} current={active} onOpen={show} onCreate={setMenu} /> : left === 'git' ? (
+            <SourceControl notes={notes} files={files} busy={busy} onOpen={show} onCommit={message => attempt(() => window.brain.commit(message))} onPush={() => sync()} onMerge={() => sync('pull')} onReset={reset} />
+          ) : (
             <SearchPanel notes={notes} query={query} onQuery={setQuery} onOpen={show} />
           )}
         </aside>
@@ -427,7 +453,8 @@ export function App() {
         {icon('Início', <House />, () => show(), !active)}
         {icon('Arquivos', <Files />, () => setLeft('files'))}
         {icon('Buscar', <Search />, () => setLeft('search'))}
-        {icon('Nova nota', <FilePlus />, () => createIn('inbox'))}
+        {icon('Controle de versão', <GitBranch />, () => setLeft('git'))}
+        {icon('Novo', <FilePlus />, () => setMenu(here))}
         {icon('Grafo', <GitFork />, () => show(GRAPH))}
         {icon('Sincronizar', syncIcon, () => sync())}
       </nav>

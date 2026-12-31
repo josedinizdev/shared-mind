@@ -25,6 +25,16 @@ export interface Commit {
   changes: Change[]
 }
 
+/** What is not on GitHub yet, as of the last time the app asked it. */
+export interface Status {
+  /** Edits kept on this device that no commit holds yet. */
+  uncommitted: Change[]
+  /** Commits made here that were not pushed. */
+  ahead: Commit[]
+  /** Commits on GitHub that were not merged in. */
+  behind: number
+}
+
 export interface BrainApi {
   /** Address of the connected repository, or null before the first connection. */
   repository(): Promise<string | null>
@@ -42,6 +52,14 @@ export interface BrainApi {
   save(path: string, bytes: Uint8Array): Promise<void>
   /** Downloads the file a link points to, if it is a kind that can be converted, and attaches it. */
   attachLink(url: string, folder?: string): Promise<string>
+  status(): Promise<Status>
+  /**
+   * Throws away everything not on GitHub, takes GitHub's branch in, puts AGENTS.md, CLAUDE.md and the .tools files back
+   * to the app's version and pushes that as a commit. Nothing is thrown away if GitHub cannot be reached first.
+   */
+  reset(): Promise<SyncResult>
+  /** Commits the pending edits with this message, without pushing. */
+  commit(message?: string): Promise<void>
   /** Hands a file to another app. Only where download links do not work. */
   share?(path: string): Promise<void>
   /** Newest first. Pass the last id received to get the next page. */

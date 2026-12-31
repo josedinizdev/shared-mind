@@ -241,6 +241,56 @@ test('a link to a convertible file is downloaded and described, any other is ref
   await assert.rejects(brain.attachLink('ftp://x/a.pdf'), /http/)
 })
 
+test('status lists what is not on GitHub, and commit keeps it local until a push', async t => {
+  const { connected } = await setup(t)
+  const brain = await connected()
+  assert.deepEqual(await brain.status(), { uncommitted: [], ahead: [], behind: 0 })
+  await brain.write('notes/Nova.md', 'oi')
+  assert.deepEqual((await brain.status()).uncommitted, [{ path: 'notes/Nova.md', kind: 'added' }])
+  await brain.commit('Minha mensagem')
+  const after = await brain.status()
+  assert.deepEqual([after.uncommitted, after.ahead.map(c => c.message), after.ahead[0].changes], [[], ['Minha mensagem'], [{ path: 'notes/Nova.md', kind: 'added' }]])
+  assert.deepEqual(await brain.sync(), done)
+  assert.deepEqual(await brain.status(), { uncommitted: [], ahead: [], behind: 0 })
+  await brain.write('notes/Nova.md', 'oi de novo')
+  await brain.remove('index.md')
+  assert.deepEqual((await brain.status()).uncommitted, [{ path: 'index.md', kind: 'removed' }, { path: 'notes/Nova.md', kind: 'edited' }])
+})
+
+test('reset throws away local work, takes GitHub in and puts the default instructions back', async t => {
+  const { server, connected } = await setup(t)
+  const brain = await connected()
+  const ai = server.clone()
+  fs.writeFileSync(join(ai.cwd, 'AGENTS.md'), 'minhas regras')
+  fs.writeFileSync(join(ai.cwd, 'notes/Da IA.md'), 'veio do GitHub')
+  ai.push()
+  await brain.write('notes/Commitada.md', 'so aqui')
+  await brain.commit('local')
+  await brain.write('notes/Rascunho.md', 'tambem so aqui')
+  await brain.attach('foto.png', new Uint8Array([1, 2, 3]))
+
+  assert.deepEqual(await brain.reset(), done)
+  assert.deepEqual((await brain.load()).map(n => n.path).filter(path => path.startsWith('notes/')), ['notes/Da IA.md'])
+  assert.deepEqual(await brain.files(), [])
+  assert.deepEqual(await brain.status(), { uncommitted: [], ahead: [], behind: 0 })
+  const after = server.clone()
+  assert.match(fs.readFileSync(join(after.cwd, 'AGENTS.md'), 'utf8'), /Shared Mind: instruções para IA/)
+  assert.ok(fs.existsSync(join(after.cwd, 'notes/Da IA.md')))
+  assert.equal(fs.existsSync(join(after.cwd, 'notes/Commitada.md')), false)
+  assert.equal(fs.existsSync(join(after.cwd, 'files/foto.png')), false)
+})
+
+test('reset keeps the local work when GitHub cannot be reached', async t => {
+  const { connected } = await setup(t)
+  let online = true
+  const brain = await connected({ http: { request: r => (online ? http.request(r) : Promise.reject(new Error('sem rede'))) } })
+  await brain.write('notes/Local.md', 'importante')
+  online = false
+  const result = await brain.reset()
+  assert.equal(!result.ok && result.error, 'offline')
+  assert.deepEqual((await brain.status()).uncommitted, [{ path: 'notes/Local.md', kind: 'added' }])
+})
+
 test('mergeText', () => {
   assert.equal(mergeText('a\nb\nc\nX', 'a\nb\nc\nd', 'A\nb\nc\nd'), 'A\nb\nc\nX')
   assert.equal(mergeText('x', 'a', 'y'), undefined)

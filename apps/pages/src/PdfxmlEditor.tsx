@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { report } from './Popup.tsx'
 
 // Loaded on first use: the library weighs 2.5 MB.
 const render = (xml: string) => import('../../../vendor/pdfxml/pdfxml.browser.js').then(module => module.pdfxml(xml))
@@ -17,7 +18,7 @@ export function PdfxmlEditor({ path, onSaved }: { path: string; onSaved(): void 
       const read = new TextDecoder().decode(bytes)
       setText(read)
       setSaved(read)
-    }, error => alert(`Não foi possível abrir: ${error.message}`))
+    }, error => report(`Não foi possível abrir: ${error.message}`))
   }, [path])
 
   useEffect(() => {
@@ -43,7 +44,7 @@ export function PdfxmlEditor({ path, onSaved }: { path: string; onSaved(): void 
       setSaved(text!)
       onSaved()
     } catch (error) {
-      alert(`Não foi possível salvar: ${(error as Error).message}`)
+      report(`Não foi possível salvar: ${(error as Error).message}`)
     }
   }
 

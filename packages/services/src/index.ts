@@ -1,5 +1,5 @@
 import git, { type HttpClient, type PromiseFsClient } from 'isomorphic-git'
-import type { BrainApi, Change, Note, SyncError, SyncResult } from '@shared-mind/model'
+import type { BrainApi, Change, Commit, Note, Status, SyncError, SyncResult } from '@shared-mind/model'
 import { buildMap, byText, descriptionOf, isAttachment, isConvertible, isNote, isSafePath, isValidName, linkResolver, mapFiles, renameLinks, titleOf } from '@shared-mind/utils'
 import { defaultFiles, managedFiles } from './defaults.ts'
 import { conflictPath, mergeText } from './merge.ts'
@@ -194,7 +194,7 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
     if (same) throw new Error(`Já existe uma nota com esse nome: ${same}`)
   }
 
-  async function commitDrafts() {
+  async function commitDrafts(given?: string) {
     const drafts = await readDrafts()
     const paths = Object.keys(drafts)
     if (!paths.length) return
@@ -205,7 +205,7 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
       if (text === null) files.delete(path)
       else files.set(path, typeof text === 'string' ? await entryOf(text) : { oid: text.oid, mode: '100644' })
     }
-    const message = paths.length === 1 ? `Atualiza ${titleOf(paths[0])}` : `Atualiza ${paths.length} notas`
+    const message = given?.trim() || (paths.length === 1 ? `Atualiza ${titleOf(paths[0])}` : `Atualiza ${paths.length} notas`)
     await commit(files, message, parent ? [parent] : [])
     await writeDrafts({})
   }
@@ -250,14 +250,17 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
     return copies
   }
 
-  async function writeGenerated(withDefaults: boolean) {
+  /** The files the app owns the text of, so a reset puts them back even where the person had edited them. */
+  const restored = ['AGENTS.md', 'CLAUDE.md']
+
+  async function writeGenerated(withDefaults: boolean, overwrite = false) {
     const parent = await head()
     const files = await filesOf(parent)
     let added = false
     if (withDefaults) {
       for (const { path, text } of defaultFiles) {
         const folder = path.endsWith('/.gitkeep') && path.slice(0, -'.gitkeep'.length)
-        if (![...files.keys()].some(file => file === path || (folder && file.startsWith(folder)))) {
+        if (overwrite && restored.includes(path) ? (await entryOf(text)).oid !== files.get(path)?.oid : ![...files.keys()].some(file => file === path || (folder && file.startsWith(folder)))) {
           files.set(path, await entryOf(text))
           added = true
         }
@@ -293,7 +296,7 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
     await git.fetch({ ...network, remote, ref: name, singleBranch: true, tags: false })
   }
 
-  async function run(push: boolean, withDefaults = false): Promise<SyncResult> {
+  async function run(push: boolean, withDefaults = false, overwrite = false): Promise<SyncResult> {
     try {
       if (!(await config(`remote.${remote}.url`))) throw new BrainError('failed', 'Nenhum repositório conectado')
       await commitDrafts()
@@ -301,7 +304,7 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
         await fetch()
         unreported.push(...(await mergeRemote()))
         if (!push) break
-        await writeGenerated(withDefaults)
+        await writeGenerated(withDefaults, overwrite)
         const name = await branch()
         if ((await head()) === (await oidOf(`refs/remotes/${remote}/${name}`))) break
         try {
@@ -316,6 +319,20 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
       return { ok: true, conflicts: unreported.splice(0) }
     } catch (error) {
       return failure(error)
+    }
+  }
+
+  /** One commit as the screens show it: who, when and what it changed, without the generated map. */
+  async function summary({ oid, commit }: Awaited<ReturnType<typeof git.log>>[number]): Promise<Commit> {
+    const [now, old] = [await filesOf(oid), await filesOf(commit.parent[0])]
+    const changes: Change[] = []
+    for (const path of new Set([...now.keys(), ...old.keys()])) {
+      const [a, b] = [old.get(path)?.oid, now.get(path)?.oid]
+      if (a !== b && !path.startsWith('graph/')) changes.push({ path, kind: !a ? 'added' : !b ? 'removed' : 'edited' })
+    }
+    return {
+      id: oid, message: commit.message.trim(), author: commit.author.name, date: commit.author.timestamp * 1000,
+      changes: changes.sort((a, b) => byText(a.path, b.path)),
     }
   }
 
@@ -415,18 +432,47 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
       const page = 30
       const all = await git.log({ ...repo, ref: start })
       const from = after ? all.findIndex(entry => entry.oid === after) + 1 : 0
-      return Promise.all(all.slice(from, from + page).map(async ({ oid, commit }) => {
-        const [now, old] = [await filesOf(oid), await filesOf(commit.parent[0])]
-        const changes: Change[] = []
-        for (const path of new Set([...now.keys(), ...old.keys()])) {
-          const [a, b] = [old.get(path)?.oid, now.get(path)?.oid]
-          if (a !== b && !path.startsWith('graph/')) changes.push({ path, kind: !a ? 'added' : !b ? 'removed' : 'edited' })
-        }
-        return {
-          id: oid, message: commit.message.trim(), author: commit.author.name, date: commit.author.timestamp * 1000,
-          changes: changes.sort((a, b) => byText(a.path, b.path)),
-        }
-      }))
+      return Promise.all(all.slice(from, from + page).map(summary))
+    }),
+
+    status: () => exclusive(async (): Promise<Status> => {
+      const [name, ours] = [await branch(), await head()]
+      const theirs = await oidOf(`refs/remotes/${remote}/${name}`)
+      const [base] = ours && theirs ? ((await git.findMergeBase({ ...repo, oids: [ours, theirs] })) as string[]) : []
+      // Commits of a branch that its common ancestor with the other side does not hold.
+      const since = async (tip: string | undefined) => {
+        const all = tip ? await git.log({ ...repo, ref: tip }) : []
+        const stop = base ? all.findIndex(entry => entry.oid === base) : -1
+        return stop < 0 ? all : all.slice(0, stop)
+      }
+      const had = ours ? await filesOf(ours) : new Map()
+      const uncommitted = Object.entries(await readDrafts()).flatMap(([path, draft]): Change[] =>
+        draft === null ? (had.has(path) ? [{ path, kind: 'removed' }] : []) : [{ path, kind: had.has(path) ? 'edited' : 'added' }])
+      return {
+        uncommitted: uncommitted.sort((a, b) => byText(a.path, b.path)),
+        // shortcut: only the 50 newest unpushed commits are described, to keep the screen quick.
+        ahead: await Promise.all((await since(ours)).slice(0, 50).map(summary)),
+        behind: (await since(theirs)).length,
+      }
+    }),
+
+    commit: message => exclusive(() => commitDrafts(message)),
+
+    reset: () => exclusive(async () => {
+      try {
+        if (!(await config(`remote.${remote}.url`))) throw new BrainError('failed', 'Nenhum repositório conectado')
+        // Before throwing anything away: with no connection, or nothing on GitHub, the local work is all there is.
+        await fetch()
+        const name = await branch()
+        const theirs = await oidOf(`refs/remotes/${remote}/${name}`)
+        if (!theirs) throw new BrainError('failed', 'O GitHub ainda não tem este branch, então não há o que trazer')
+        await writeDrafts({})
+        await git.writeRef({ ...repo, ref: `refs/heads/${name}`, value: theirs, force: true })
+        unpushed.clear()
+        return await run(true, true, true)
+      } catch (error) {
+        return failure(error)
+      }
     }),
 
     versions: (oid, path) => exclusive(async () => {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { renderDiagram } from '@shared-mind/utils'
+import { report } from './Popup.tsx'
 
 /** JSON on one side, the drawing on the other. Saving writes the JSON and the SVG next to it (Nome.diagram.json and Nome.svg). */
 export function DiagramEditor({ path, onSaved }: { path: string; onSaved(): void }) {
@@ -12,7 +13,7 @@ export function DiagramEditor({ path, onSaved }: { path: string; onSaved(): void
       const read = new TextDecoder().decode(bytes)
       setText(read)
       setSaved(read)
-    }, error => alert(`Não foi possível abrir: ${error.message}`))
+    }, error => report(`Não foi possível abrir: ${error.message}`))
   }, [path])
 
   const drawing = useMemo(() => {
@@ -33,7 +34,7 @@ export function DiagramEditor({ path, onSaved }: { path: string; onSaved(): void
       setSaved(text!)
       onSaved()
     } catch (error) {
-      alert(`Não foi possível salvar: ${(error as Error).message}`)
+      report(`Não foi possível salvar: ${(error as Error).message}`)
     }
   }
 
