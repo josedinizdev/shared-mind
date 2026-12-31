@@ -1,6 +1,6 @@
 // Bundles ../dist for browsers, the way the pdfxml site does. Needs pdfkit, bwip-js, qrcode, fast-xml-parser,
 // svg-to-pdfkit, buffer and esbuild installed next to ../package.json (not part of this project's dependencies).
-// Usage: node browser/build.mjs <output.js>
+// Usage: node browser/build.mjs <output.js> (the project keeps it at vendor/pdfxml/pdfxml.browser.js)
 import { build } from 'esbuild'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
@@ -10,7 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..')
 const require = createRequire(resolve(root, 'package.json'))
 const out = process.argv[2]
-if (!out) throw new Error('Usage: node browser/build.mjs <output.js>')
+if (!out) throw new Error('Usage: node browser/build.mjs <output.js> (the project keeps it at vendor/pdfxml/pdfxml.browser.js)')
 
 await build({
   stdin: { contents: "export { default as pdfxml } from './dist/index.js';", resolveDir: root, loader: 'js' },

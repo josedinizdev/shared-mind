@@ -7,10 +7,11 @@ const local = process.env.SHARED_MIND_E2E ? ' http://127.0.0.1:*' : ''
 // React needs eval in development only.
 const dev = process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''
 
-const secure = (pdf = false) => [
+// PDFs are shown in a frame from a blob: URL, and Chrome's viewer also needs object-src.
+const secure = () => [
   {
     key: 'Content-Security-Policy',
-    value: `default-src 'self'; script-src 'self' 'unsafe-inline'${dev}; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'${local}; object-src ${pdf ? "'self' blob:" : "'none'"}; base-uri 'none'; form-action 'self'; frame-ancestors 'none'${pdf ? "; frame-src 'self' blob:" : ''}`,
+    value: `default-src 'self'; script-src 'self' 'unsafe-inline'${dev}; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'${local}; object-src 'self' blob:; frame-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
   },
   { key: 'Referrer-Policy', value: 'no-referrer' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
@@ -18,6 +19,8 @@ const secure = (pdf = false) => [
 
 export default {
   poweredByHeader: false,
+  // The conversion route runs these in Node, where they load their own data files.
+  serverExternalPackages: ['markitdown-ts', 'pdf-parse', 'jsdom'],
   agentRules: false,
   experimental: { agentUpgrade: false },
   // `next dev` opened through a Codespace.
@@ -35,9 +38,5 @@ export default {
     source: '/git/:owner/:repo/:service(info/refs|git-upload-pack|git-receive-pack)',
     destination: 'https://github.com/:owner/:repo/:service',
   }],
-  // Only the PDF page may show a blob: PDF in a frame (Chrome's viewer also needs object-src); every other page keeps the strict policy.
-  headers: async () => [
-    { source: '/pdfxml', headers: secure(true) },
-    { source: '/((?!pdfxml$).*)', headers: secure() },
-  ],
+  headers: async () => [{ source: '/:path*', headers: secure() }],
 } satisfies NextConfig

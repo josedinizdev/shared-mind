@@ -10,9 +10,23 @@ declare global {
   }
 }
 
-const bundle = '/pdfxml/pdfxml.browser.js'
-let loaded: Promise<Render> | undefined
-const load = () => (loaded ??= import(/* webpackIgnore: true */ /* turbopackIgnore: true */ bundle).then(module => module.pdfxml))
+// Loaded on first use: the library weighs 2.5 MB.
+const load = (): Promise<Render> => import('../../../../vendor/pdfxml/pdfxml.browser.js').then(module => module.pdfxml)
+
+// Not inside an effect: an AI that calls it right after the page loads must not wait for React.
+let listener: ((outcome: Uint8Array | string) => void) | undefined
+async function gerar(source: string, given: Record<string, unknown> = {}) {
+  try {
+    const pdf = await (await load())(source, given)
+    listener?.(pdf)
+    return { ok: true as const, size: pdf.length, base64: btoa(Array.from(pdf as ArrayLike<number>, (byte: number) => String.fromCharCode(byte)).join('')) }
+  } catch (error) {
+    const message = (error as Error).message
+    listener?.(message)
+    return { ok: false as const, error: message }
+  }
+}
+if (typeof window !== 'undefined') window.gerarPdfxml = gerar
 
 const sample = '<Column Padding="2cm" Gap="8">\n  <Text TextType="title">Olá **mundo**</Text>\n  <Text>Edite este XML e gere o PDF.</Text>\n</Column>'
 
@@ -22,33 +36,27 @@ export default function Page() {
   const [result, setResult] = useState<{ url: string; size: number } | { error: string }>()
   const last = useRef('')
 
-  const run = async (source: string, given: Record<string, unknown>) => {
-    try {
-      const pdf = await (await load())(source, given)
-      URL.revokeObjectURL(last.current)
-      last.current = URL.createObjectURL(new Blob([pdf as BlobPart], { type: 'application/pdf' }))
-      setResult({ url: last.current, size: pdf.length })
-      return { ok: true as const, size: pdf.length, base64: btoa(Array.from(pdf as ArrayLike<number>, (byte: number) => String.fromCharCode(byte)).join('')) }
-    } catch (error) {
-      const message = (error as Error).message
-      setResult({ error: message })
-      return { ok: false as const, error: message }
-    }
-  }
-
   useEffect(() => {
-    window.gerarPdfxml = (source, given = {}) => run(source, given)
+    listener = outcome => {
+      URL.revokeObjectURL(last.current)
+      if (typeof outcome === 'string') return setResult({ error: outcome })
+      last.current = URL.createObjectURL(new Blob([outcome as BlobPart], { type: 'application/pdf' }))
+      setResult({ url: last.current, size: outcome.length })
+    }
     const fromLink = new URLSearchParams(location.search).get('xml')
     if (fromLink) {
       setXml(fromLink)
-      run(fromLink, {})
+      gerar(fromLink)
     }
-    return () => URL.revokeObjectURL(last.current)
+    return () => {
+      listener = undefined
+      URL.revokeObjectURL(last.current)
+    }
   }, [])
 
   const generate = () => {
     try {
-      run(xml, JSON.parse(options || '{}'))
+      gerar(xml, JSON.parse(options || '{}'))
     } catch {
       setResult({ error: 'As opções precisam ser um JSON válido' })
     }
