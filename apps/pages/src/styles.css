@@ -75,6 +75,8 @@ input.title, h1.title { display: block; width: 100%; font-size: 1.9em; line-heig
 input.title:focus { outline: none; }
 .diagram { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
 .diagram textarea { font: 13px monospace; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; min-height: 50vh; width: 100%; box-sizing: border-box; resize: vertical; }
+.pdfxml textarea { font: 13px monospace; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; min-height: 60vh; width: 100%; box-sizing: border-box; resize: vertical; }
+.pdfxml iframe { width: 100%; height: 70vh; border: 1px solid var(--line); border-radius: 6px; }
 .attachment img { max-width: 100%; border-radius: 6px; }
 .attachment p { display: flex; flex-wrap: wrap; gap: 8px; }
 .button { border: 1px solid var(--line); padding: 7px 14px; text-decoration: none; }

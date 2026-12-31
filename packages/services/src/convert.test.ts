@@ -18,6 +18,19 @@ test('slides come in order, with entities decoded', async () => {
   assert.equal(await convert(await zip.generateAsync({ type: 'uint8array' }), '.pptx'), '## Slide 1\n\nA &lt; B\n\n## Slide 2\n\ndez')
 })
 
+test('an epub is read in spine order, with encoded paths and the title', async () => {
+  const zip = new JSZip()
+  zip.file('META-INF/container.xml', '<container><rootfiles><rootfile full-path="OEBPS/livro.opf"/></rootfiles></container>')
+  zip.file('OEBPS/livro.opf', '<package><metadata><dc:title>Meu livro</dc:title></metadata><manifest>' +
+    '<item id="b" href="cap%202.xhtml" media-type="application/xhtml+xml"/><item id="a" href="cap1.xhtml" media-type="application/xhtml+xml"/></manifest>' +
+    '<spine><itemref idref="a"/><itemref idref="b"/></spine></package>')
+  zip.file('OEBPS/cap1.xhtml', '<html><body><h1>Um</h1><p>começo</p></body></html>')
+  zip.file('OEBPS/cap 2.xhtml', '<html><body><h1>Dois</h1><p>fim</p></body></html>')
+  const text = await convert(await zip.generateAsync({ type: 'uint8array' }), '.epub')
+  assert.match(text, /^# Meu livro\n\n[\s\S]*Um[\s\S]*começo[\s\S]*Dois[\s\S]*fim/)
+  await assert.rejects(convert(await new JSZip().file('x', 'y').generateAsync({ type: 'uint8array' }), '.epub'), /sem conteúdo/)
+})
+
 test('a CSV from Excel in Windows-1252 keeps its accents', async () => {
   const bytes = Uint8Array.from('José,direção', c => c.charCodeAt(0))
   assert.match(await convert(bytes, '.csv'), /José,direção/)

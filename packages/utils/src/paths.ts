@@ -20,7 +20,7 @@ export const isValidName = (name: string) =>
   name.trim() === name && name !== '' && !/[\\/:*?"<>|#^[\]\0-\x1f]|^\.|\.$/.test(name)
 
 /** What the app can turn into Markdown without an AI. */
-export const isConvertible = (path: string) => /\.(pdf|docx|xlsx|pptx|html?|csv|ipynb)$/i.test(path)
+export const isConvertible = (path: string) => /\.(pdf|docx|xlsx|pptx|epub|html?|csv|ipynb)$/i.test(path)
 
 export const isAttachment = (path: string) =>
   !/\.md$/i.test(path) && !path.startsWith('graph/') && !/(^|\/)\./.test(path)

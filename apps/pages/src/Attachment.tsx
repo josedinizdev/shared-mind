@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { titleOf } from '@shared-mind/utils'
 import { DiagramEditor } from './DiagramEditor.tsx'
+import { PdfxmlEditor } from './PdfxmlEditor.tsx'
 
 const images: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' }
 
@@ -24,6 +25,7 @@ export function Attachment({ path, description, onOpen, onSaved }: { path: strin
 
   return (
     <div className="attachment">
+      {/\.pdfxml$/i.test(path) && <PdfxmlEditor path={path} onSaved={onSaved} />}
       {/\.diagram\.json$/i.test(path) && <DiagramEditor path={path} onSaved={onSaved} />}
       {url && type && <img src={url} alt={titleOf(path)} />}
       <p>

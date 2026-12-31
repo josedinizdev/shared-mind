@@ -391,13 +391,13 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
       return (await git.readBlob({ ...repo, oid: file.oid })).blob
     }),
 
-    attach: (name, bytes) => exclusive(async () => {
-      if (!isValidName(name) || !isAttachment(name)) throw new Error(`Nome de arquivo inválido: ${name}`)
+    attach: (name, bytes, folder = 'files') => exclusive(async () => {
+      if (!isValidName(name) || !isAttachment(name) || !isSafePath(folder) || !folder.split('/').every(isValidName) || !isAttachment(`${folder}/${name}`)) throw new Error(`Nome de arquivo inválido: ${folder}/${name}`)
       if (bytes.length > 50 * 1024 * 1024) throw new Error('O arquivo passa de 50 MB')
       const taken = new Set([...(await present()).keys()].map(path => path.toLowerCase()))
       const dot = name.lastIndexOf('.') < 1 ? name.length : name.lastIndexOf('.')
-      let path = `files/${name}`
-      for (let i = 2; taken.has(path.toLowerCase()); i++) path = `files/${name.slice(0, dot)} ${i}${name.slice(dot)}`
+      let path = `${folder}/${name}`
+      for (let i = 2; taken.has(path.toLowerCase()); i++) path = `${folder}/${name.slice(0, dot)} ${i}${name.slice(dot)}`
       const oid = await git.writeBlob({ ...repo, blob: bytes })
       const drafts: Drafts = { ...(await readDrafts()), [path]: { oid } }
       if (isConvertible(path)) {
@@ -445,14 +445,14 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
       await writeDrafts({ ...(await readDrafts()), [path]: { oid } })
     }),
 
-    attachLink: async address => {
+    attachLink: async (address, folder) => {
       const url = new URL(address)
       if (!/^https?:$/.test(url.protocol)) throw new Error('Use um link http ou https')
       const name = decodeURIComponent(url.pathname.slice(url.pathname.lastIndexOf('/') + 1))
-      if (!isConvertible(name)) throw new Error('O link precisa apontar para um arquivo PDF, DOCX, XLSX, PPTX, HTML, CSV ou IPYNB')
+      if (!isConvertible(name)) throw new Error('O link precisa apontar para um arquivo PDF, DOCX, XLSX, PPTX, EPUB, HTML, CSV ou IPYNB')
       const response = await http.request({ url: url.href })
       if (response.statusCode !== 200) throw new Error(`O link respondeu ${response.statusCode}`)
-      return brain.attach(name, await readBody(response.body))
+      return brain.attach(name, await readBody(response.body), folder)
     },
 
     pull: () => exclusive(() => run(false)),

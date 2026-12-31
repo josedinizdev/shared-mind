@@ -17,6 +17,12 @@ function pathOf(folder: string, name: string) {
   if (!isValidName(name)) throw new Error(`O nome "${name}" não pode ter \\ / : * ? " < > | # ^ [ ] nem começar ou terminar com ponto`)
   return `${folder && `${folder}/`}${name}.md`
 }
+const drawingTemplate = JSON.stringify({
+  diagram_type: 'architecture',
+  components: [{ id: 'a', type: 'frontend', label: 'Início', row: 0, col: 0 }, { id: 'b', type: 'backend', label: 'Fim', row: 0, col: 1 }],
+  connections: [{ from: 'a', to: 'b', label: 'liga' }],
+}, null, 2)
+const pdfTemplate = '<Column Padding="2cm" Gap="8">\n  <Text TextType="title">Título</Text>\n  <Text>Texto do documento.</Text>\n</Column>\n'
 const messageOf = (error: unknown) => (error as Error).message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
 
 export function App() {
@@ -39,6 +45,9 @@ export function App() {
   const pending = useRef(new Map<string, string>())
   const timer = useRef(0)
   const picker = useRef<HTMLInputElement>(null)
+  // Where the next picked files go: the folder whose + was clicked.
+  const target = useRef('files')
+  const [menu, setMenu] = useState<string>()
 
   const paths = useMemo(() => [...notes.map(n => n.path), ...files], [notes, files])
   const resolve = useMemo(() => linkResolver(paths), [paths])
@@ -169,7 +178,7 @@ export function App() {
     await reload()
   })
 
-  const attach = (list: Iterable<File>) => attempt(async () => {
+  const attach = (list: Iterable<File>, folder = 'files') => attempt(async () => {
     const chosen = [...list]
     if (!chosen.length) return
     setBusy(true)
@@ -181,11 +190,12 @@ export function App() {
         try {
           if (isNote(file.name)) {
             const taken = linkResolver((await window.brain.load()).map(n => n.path))
-            let path = `inbox/${file.name}`
-            for (let i = 2; taken(titleOf(path)); i++) path = `inbox/${titleOf(file.name)} ${i}.md`
+            const notes = folder === 'files' ? 'inbox' : folder
+            let path = `${notes}/${file.name}`
+            for (let i = 2; taken(titleOf(path)); i++) path = `${notes}/${titleOf(file.name)} ${i}.md`
             await window.brain.write(path, await file.text())
             added = path
-          } else added = await window.brain.attach(file.name, new Uint8Array(await file.arrayBuffer()))
+          } else added = await window.brain.attach(file.name, new Uint8Array(await file.arrayBuffer()), folder)
         } catch (error) {
           refused.push(messageOf(error))
         }
@@ -199,14 +209,43 @@ export function App() {
     }
   })
 
-  const attachLink = () => {
-    const link = prompt('Link de um PDF, DOCX, XLSX, PPTX, HTML, CSV ou IPYNB')?.trim()
+  /** A file born in the app, with a name asked now. attach picks another name if it is taken. */
+  const makeFile = (folder: string, label: string, extension: string, content: string) => {
+    const name = prompt(`Nome do ${label}`)?.trim()
+    if (!name) return
+    if (!isValidName(name)) return setNotice('Esse nome não pode ser usado: evite \\ / : * ? " < > | # ^ [ ]')
+    attempt(async () => {
+      const path = await window.brain.attach(name + extension, new TextEncoder().encode(content), folder)
+      await reload()
+      show(path)
+    })
+  }
+
+  const makeFolder = (folder: string) => {
+    const name = prompt(`Nome da nova pasta em ${folder}`)?.trim()
+    if (!name) return
+    if (!isValidName(name)) return setNotice('Esse nome não pode ser usado: evite \\ / : * ? " < > | # ^ [ ]')
+    // A folder only exists while it holds something, so it is born with its first note.
+    createIn(`${folder}/${name}`)
+  }
+
+  const newIn = (folder: string): Choice[] => [
+    { label: 'Nova nota', run: () => createIn(folder) },
+    { label: 'Novo arquivo do aparelho', run: () => { target.current = folder; picker.current!.click() } },
+    { label: 'Novo link para baixar', run: () => attachLink(folder) },
+    { label: 'Nova pasta', run: () => makeFolder(folder) },
+    { label: 'Novo desenho', run: () => makeFile(folder, 'desenho', '.diagram.json', drawingTemplate) },
+    { label: 'Novo PDF (XML)', run: () => makeFile(folder, 'PDF', '.pdfxml', pdfTemplate) },
+  ]
+
+  const attachLink = (folder = 'files') => {
+    const link = prompt('Link de um PDF, DOCX, XLSX, PPTX, EPUB, HTML, CSV ou IPYNB')?.trim()
     if (!link) return
     attempt(async () => {
       setBusy(true)
       setStatus('Baixando…')
       try {
-        const added = await window.brain.attachLink(link)
+        const added = await window.brain.attachLink(link, folder)
         await reload()
         show(added)
       } finally {
@@ -239,7 +278,7 @@ export function App() {
     { label: 'Buscar em todas as notas', key: 'shift+f', run: () => setLeft('search') },
     { label: 'Sincronizar', key: 'shift+s', run: () => sync() },
     { label: 'Adicionar arquivo', run: () => picker.current!.click() },
-    { label: 'Adicionar link', run: attachLink },
+    { label: 'Adicionar link', run: () => attachLink() },
     { label: 'Mostrar ou ocultar arquivos', run: () => setLeft(left ? null : 'files') },
     { label: 'Mostrar ou ocultar links', run: () => setRight(!right) },
     { label: 'Fechar aba', key: 'w', run: () => active && close(active) },
@@ -303,7 +342,7 @@ export function App() {
 
   return (
     <div className="app" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); attach(e.dataTransfer.files) }}>
-      <input ref={picker} type="file" multiple hidden accept=".md,.pdf,.docx,.xlsx,.pptx,.html,.htm,.csv,.ipynb" aria-label="Escolher arquivos" onChange={e => { attach(e.target.files!).then(() => { if (picker.current) picker.current.value = '' }) }} />
+      <input ref={picker} type="file" multiple hidden accept=".md,.pdf,.docx,.xlsx,.pptx,.epub,.html,.htm,.csv,.ipynb" aria-label="Escolher arquivos" onChange={e => { attach(e.target.files!, target.current).then(() => { target.current = 'files'; if (picker.current) picker.current.value = '' }) }} />
 
       <div className="ribbon" role="toolbar" aria-label="Ações">
         {icon('Início', <House />, () => show(), !active)}
@@ -312,7 +351,7 @@ export function App() {
         {icon('Nova nota', <FilePlus />, () => createIn('inbox'))}
         {icon('Grafo', <GitFork />, () => show(GRAPH), active === GRAPH)}
         {icon('Adicionar arquivo', <Paperclip />, () => picker.current!.click())}
-        {icon('Adicionar link', <Link2 />, attachLink)}
+        {icon('Adicionar link', <Link2 />, () => attachLink())}
         {icon('Comandos', <Command />, () => setPalette('commands'))}
         {icon('Sincronizar', syncIcon, () => sync())}
       </div>
@@ -321,7 +360,7 @@ export function App() {
 
       {left && (
         <aside className="left" aria-label={left === 'files' ? 'Painel de arquivos' : 'Painel de busca'}>
-          {left === 'files' ? <Explorer paths={paths} current={active} onOpen={show} onCreate={createIn} /> : (
+          {left === 'files' ? <Explorer paths={paths} current={active} onOpen={show} onCreate={setMenu} /> : (
             <SearchPanel notes={notes} query={query} onQuery={setQuery} onOpen={show} />
           )}
         </aside>
@@ -397,6 +436,7 @@ export function App() {
         <Palette hint="Abrir ou criar nota" onClose={() => setPalette(undefined)} onCreate={name => attempt(async () => create(pathOf('inbox', name)))}
           choices={paths.map(path => ({ label: titleOf(path), detail: folderOf(path), run: () => show(path) }))} />
       )}
+      {menu && <Palette hint={`Novo em ${menu}`} onClose={() => setMenu(undefined)} choices={newIn(menu)} />}
       {palette === 'commands' && <Palette hint="Escolha um comando" onClose={() => setPalette(undefined)} choices={commands} />}
       {toast}
     </div>

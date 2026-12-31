@@ -5,6 +5,7 @@ const markitdown = new MarkItDown()
 
 export async function convert(bytes: Uint8Array, extension: string): Promise<string> {
   if (extension === '.pptx') return slides(bytes)
+  if (extension === '.epub') return book(bytes)
   const source = /^\.(csv|html?)$/.test(extension) ? Buffer.from(decode(bytes)) : Buffer.from(bytes)
   const result = await markitdown.convertBuffer(source, { file_extension: extension })
   if (!result) throw new Error('formato não reconhecido')
@@ -19,6 +20,28 @@ function decode(bytes: Uint8Array) {
   } catch {
     return new TextDecoder('windows-1252').decode(bytes)
   }
+}
+
+// markitdown-ts has no EPUB support. A book is a zip of XHTML chapters, in the order the OPF spine lists them.
+async function book(bytes: Uint8Array) {
+  const zip = await JSZip.loadAsync(bytes)
+  const read = (name: string) => zip.file(name)?.async('string')
+  const opfPath = /full-path="([^"]+)"/.exec((await read('META-INF/container.xml')) ?? '')?.[1]
+  const opf = opfPath && (await read(opfPath))
+  if (!opfPath || !opf) throw new Error('livro EPUB sem conteúdo')
+  const attr = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? ''
+  const items = new Map([...opf.matchAll(/<item\s[^>]*>/g)].map(([tag]) => [attr(tag, 'id'), attr(tag, 'href')]))
+  const parts = await Promise.all([...opf.matchAll(/<itemref\s[^>]*>/g)].map(async ([tag]) => {
+    const href = items.get(attr(tag, 'idref'))
+    // Hrefs are relative to the OPF and percent-encoded.
+    const file = href && decodeURIComponent(new URL(href, `http://x/${opfPath}`).pathname.slice(1))
+    const html = file && (await read(file))
+    return html ? ((await markitdown.convertBuffer(Buffer.from(html), { file_extension: '.html' }))?.markdown ?? '').trim() : ''
+  }))
+  const title = /<dc:title[^>]*>([^<]+)</.exec(opf)?.[1]?.trim()
+  const text = parts.filter(Boolean).join('\n\n')
+  if (!text) throw new Error('nenhum capítulo encontrado')
+  return title ? `# ${title}\n\n${text}` : text
 }
 
 // markitdown-ts has no PowerPoint support.

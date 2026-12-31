@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronRight, FilePlus } from 'lucide-react'
+import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import { byText, titleOf } from '@shared-mind/utils'
 
 interface Props {
@@ -35,7 +35,7 @@ export function Explorer({ paths, current, onOpen, onCreate }: Props) {
                 }}>
                   {open ? <ChevronDown /> : <ChevronRight />}<span>{folder}</span>
                 </button>
-                {path !== 'files' && <button className="icon add" aria-label={`Nova nota em ${path}`} onClick={() => onCreate(path)}><FilePlus /></button>}
+                <button className="icon add" aria-label={`Novo em ${path}`} onClick={() => onCreate(path)}><Plus /></button>
               </div>
               {open && level(`${path}/`, depth + 1)}
             </li>
