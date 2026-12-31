@@ -269,6 +269,46 @@ test('a dropped file is attached and not pasted into the note', async ({ app }) 
   await expect(editor(app)).toHaveText('Perguntar para Ana Souza.')
 })
 
+test('bulk add lists the PDFs and EPUBs of a public repository, lets some be unchecked, and adds the rest in the folder', async ({ app, server }) => {
+  const pdf = Buffer.from(await samples['.pdf']())
+  const cors = { 'access-control-allow-origin': '*' }
+  await app.route('https://api.github.com/**', route => {
+    const { pathname } = new URL(route.request().url())
+    const body = pathname.endsWith('/livros')
+      ? { default_branch: 'main' }
+      : { truncated: false, tree: [
+        { type: 'blob', path: 'README.md', size: 4 },
+        { type: 'blob', path: 'teses/Um.pdf', size: pdf.length }, { type: 'blob', path: 'teses/Dois.pdf', size: pdf.length },
+        { type: 'blob', path: 'Solto.PDF', size: pdf.length }, { type: 'blob', path: 'romances/Conto.epub', size: 10 },
+      ] }
+    return route.fulfill({ json: body, headers: cors })
+  })
+  await app.route('https://raw.githubusercontent.com/**', route => route.fulfill({ body: pdf, headers: cors, contentType: 'application/pdf' }))
+
+  await press(app, 'Novo')
+  await app.getByRole('option', { name: /Adicionar em massa/ }).click()
+  const dialog = app.getByRole('dialog', { name: 'Adicionar em massa' })
+  await dialog.getByLabel('Endereço do repositório').fill('https://github.com/dono/livros')
+  await dialog.getByRole('button', { name: 'Procurar' }).click()
+  await expect(dialog).toContainText('Achei 3 PDF e 1 EPUB')
+  const boxes = dialog.getByRole('checkbox')
+  await expect(boxes).toHaveCount(6) // 2 folders + 4 files
+  await dialog.getByRole('button', { name: 'Desmarcar todos' }).click()
+  await expect(dialog.getByRole('button', { name: 'Adicionar 0' })).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Marcar todos', exact: true }).click()
+  await dialog.getByRole('checkbox', { name: 'teses/' }).uncheck() // a whole folder at once
+  await dialog.getByRole('checkbox', { name: /^Solto.PDF/ }).uncheck() // and one file
+  await expect(dialog.getByRole('button', { name: 'Adicionar 1' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Adicionar 1' }).click()
+  await expect(dialog).toContainText('1 arquivo(s) adicionado(s) em inbox/livros', { timeout: 60000 })
+  await dialog.getByRole('button', { name: 'OK' }).click()
+  await sync(app)
+  const ai = server.clone()
+  expect(existsSync(join(ai.cwd, 'inbox/livros/romances/Conto.epub'))).toBe(true)
+  expect(existsSync(join(ai.cwd, 'inbox/livros/teses/Um.pdf'))).toBe(false)
+  expect(existsSync(join(ai.cwd, 'inbox/livros/Solto.PDF'))).toBe(false)
+})
+
 test('a link being edited can be clicked to be fixed', async ({ app }) => {
   await openNote(app, 'Fontes')
   await editor(app).click()

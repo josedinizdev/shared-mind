@@ -3,6 +3,8 @@ import { useEffect, useRef } from 'react'
 /** Shows a failure from anywhere in the app in the same popup. */
 export const report = (message: string) => dispatchEvent(new CustomEvent('brain-error', { detail: message }))
 
+export const messageOf = (error: unknown) => (error as Error).message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
+
 export function Popup({ message, onClose }: { message: string; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const opened = useRef(0)

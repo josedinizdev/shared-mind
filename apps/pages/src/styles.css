@@ -139,6 +139,13 @@ kbd { font: inherit; font-size: 12px; color: var(--faint); margin-left: 6px; }
 .scm h3 { font-size: 13px; color: var(--muted); margin: 12px 0 0; }
 .scm li { padding: 3px 0; overflow-wrap: anywhere; }
 .popup { max-width: min(420px, calc(100vw - 32px)); margin: auto; padding: 18px; background: var(--side); color: var(--text); border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
+.bulk { width: min(720px, calc(100vw - 24px)); max-width: none; }
+.bulk input:not([type]) { width: 100%; box-sizing: border-box; }
+.bulk progress { width: 100%; }
+.bulk .start { justify-content: flex-start; margin: 0 0 8px; }
+.tree { list-style: none; margin: 0 0 8px; padding: 8px; max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.tree label { display: flex; gap: 8px; align-items: center; padding: 3px 0; cursor: pointer; }
+.tree small { opacity: .7; }
 .popup::backdrop { background: #0006; }
 .popup p { margin: 0 0 16px; }
 .connect { height: 100%; overflow: auto; display: grid; place-items: center; padding: 20px; }

@@ -25,6 +25,22 @@ export interface Commit {
   changes: Change[]
 }
 
+/** A PDF or EPUB found in a public GitHub repository. */
+export interface RemoteFile {
+  path: string
+  size: number
+  /** Where to download it, to hand to attachLink. */
+  url: string
+}
+
+export interface RemoteScan {
+  repo: string
+  branch: string
+  files: RemoteFile[]
+  /** GitHub cut the list because the repository is too big to list whole. */
+  truncated: boolean
+}
+
 /** What is not on GitHub yet, as of the last time the app asked it. */
 export interface Status {
   /** Edits kept on this device that no commit holds yet. */
@@ -50,6 +66,8 @@ export interface BrainApi {
   attach(name: string, bytes: Uint8Array, folder?: string): Promise<string>
   /** Replaces the file at this path, or creates it there. Unlike attach, never picks another name. */
   save(path: string, bytes: Uint8Array): Promise<void>
+  /** Lists the PDFs and EPUBs of a public GitHub repository, to choose from before adding them with attachLink. */
+  scanRepository(url: string): Promise<RemoteScan>
   /** Downloads the file a link points to, if it is a kind that can be converted, and attaches it. */
   attachLink(url: string, folder?: string): Promise<string>
   status(): Promise<Status>

@@ -9,7 +9,8 @@ import { Explorer } from './Explorer.tsx'
 import { GraphView } from './GraphView.tsx'
 import { Home } from './Home.tsx'
 import { Palette, type Choice } from './Palette.tsx'
-import { Popup } from './Popup.tsx'
+import { BulkAdd } from './BulkAdd.tsx'
+import { Popup, messageOf } from './Popup.tsx'
 import { SourceControl } from './SourceControl.tsx'
 
 const GRAPH = 'graph:'
@@ -25,7 +26,6 @@ const drawingTemplate = JSON.stringify({
   connections: [{ from: 'a', to: 'b', label: 'liga' }],
 }, null, 2)
 const pdfTemplate = '<Column Padding="2cm" Gap="8">\n  <Text TextType="title">Título</Text>\n  <Text>Texto do documento.</Text>\n</Column>\n'
-const messageOf = (error: unknown) => (error as Error).message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
 
 export function App() {
   const [url, setUrl] = useState<string | null>()
@@ -36,6 +36,7 @@ export function App() {
   const [active, setActive] = useState<string>()
   const [left, setLeft] = useState<'files' | 'search' | 'git' | null>(small() ? null : 'files')
   const [right, setRight] = useState(() => matchMedia('(min-width: 1100px)').matches)
+  const [bulk, setBulk] = useState<string>()
   const [palette, setPalette] = useState<'notes' | 'commands'>()
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
@@ -248,6 +249,7 @@ export function App() {
     { label: 'Nova nota', run: () => createIn(folder) },
     { label: 'Novo arquivo do aparelho', run: () => { target.current = folder; picker.current!.click() } },
     { label: 'Novo link para baixar', run: () => attachLink(folder) },
+    { label: 'Adicionar em massa (PDF e EPUB de um repositório do GitHub)', run: () => setBulk(folder) },
     { label: 'Nova pasta', run: () => makeFolder(folder) },
     { label: 'Novo desenho', run: () => makeFile(folder, 'desenho', '.diagram.json', drawingTemplate) },
     { label: 'Novo PDF (XML)', run: () => makeFile(folder, 'PDF', '.pdfxml', pdfTemplate) },
@@ -302,6 +304,7 @@ export function App() {
     { label: 'Sincronizar', key: 'shift+s', run: () => sync() },
     { label: 'Adicionar arquivo', run: () => picker.current!.click() },
     { label: 'Adicionar link', run: () => attachLink() },
+    { label: 'Adicionar em massa (GitHub)', run: () => setBulk('files') },
     { label: 'Mostrar ou ocultar arquivos', run: () => setLeft(left ? null : 'files') },
     { label: 'Mostrar ou ocultar links', run: () => setRight(!right) },
     { label: 'Fechar aba', key: 'w', run: () => active && close(active) },
@@ -463,6 +466,7 @@ export function App() {
         <Palette hint="Abrir ou criar nota" onClose={() => setPalette(undefined)} onCreate={name => attempt(async () => create(pathOf('inbox', name)))}
           choices={paths.map(path => ({ label: titleOf(path), detail: folderOf(path), run: () => show(path) }))} />
       )}
+      {bulk !== undefined && <BulkAdd folder={bulk} onClose={() => setBulk(undefined)} onDone={() => attempt(reload)} />}
       {menu && <Palette hint={`Novo em ${menu}`} onClose={() => setMenu(undefined)} choices={newIn(menu)} />}
       {palette === 'commands' && <Palette hint="Escolha um comando" onClose={() => setPalette(undefined)} choices={commands} />}
       {toast}

@@ -291,6 +291,38 @@ test('reset keeps the local work when GitHub cannot be reached', async t => {
   assert.deepEqual((await brain.status()).uncommitted, [{ path: 'notes/Local.md', kind: 'added' }])
 })
 
+test('scanRepository lists the PDFs and EPUBs of a public repository, and they can be added from the links it gives', async t => {
+  const calls: string[] = []
+  const pdf = new TextEncoder().encode('%PDF-1.0 fake')
+  const fake = {
+    request: async ({ url }: { url: string }) => {
+      calls.push(url)
+      const reply = (status: number, body: string | Uint8Array) => ({ url, statusCode: status, statusMessage: '', headers: {}, body: (async function* () { yield typeof body === 'string' ? new TextEncoder().encode(body) : body })() })
+      if (url === 'https://api.github.com/repos/dono/livros') return reply(200, JSON.stringify({ default_branch: 'principal' }))
+      if (url.startsWith('https://api.github.com/repos/dono/livros/git/trees/principal')) {
+        return reply(200, JSON.stringify({ truncated: true, tree: [
+          { type: 'blob', path: 'README.md', size: 5 }, { type: 'tree', path: 'a' },
+          { type: 'blob', path: 'a/Um livro.epub', size: 30 }, { type: 'blob', path: 'Tese final.PDF', size: 13 }, { type: 'blob', path: 'dados.csv', size: 2 },
+        ] }))
+      }
+      if (url.startsWith('https://raw.githubusercontent.com/')) return reply(200, pdf)
+      return reply(404, '{}')
+    },
+  }
+  const { connected } = await setup(t)
+  // Only the GitHub web addresses are faked; the notes repository still talks to the real test server.
+  const brain = await connected({ http: { request: r => (/^https:\/\/(api|raw)\.github/.test(r.url) ? fake.request(r) : http.request(r)) } })
+  for (const address of ['https://github.com/dono/livros', 'github.com/dono/livros.git', 'https://github.com/dono/livros/tree/principal/a']) {
+    const scan = await brain.scanRepository(address)
+    assert.deepEqual([scan.repo, scan.branch, scan.truncated, scan.files.map(f => f.path)], ['livros', 'principal', true, ['a/Um livro.epub', 'Tese final.PDF']])
+  }
+  const [epub] = (await brain.scanRepository('https://github.com/dono/livros')).files
+  assert.equal(epub.url, 'https://raw.githubusercontent.com/dono/livros/principal/a/Um%20livro.epub')
+  assert.equal(await brain.attachLink(epub.url, 'files/livros/a'), 'files/livros/a/Um livro.epub')
+  await assert.rejects(brain.scanRepository('https://exemplo.com/x'), /repositório do GitHub/)
+  await assert.rejects(brain.scanRepository('https://github.com/dono/inexistente'), /não encontrado/)
+})
+
 test('mergeText', () => {
   assert.equal(mergeText('a\nb\nc\nX', 'a\nb\nc\nd', 'A\nb\nc\nd'), 'A\nb\nc\nX')
   assert.equal(mergeText('x', 'a', 'y'), undefined)

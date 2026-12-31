@@ -491,6 +491,28 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
       await writeDrafts({ ...(await readDrafts()), [path]: { oid } })
     }),
 
+    scanRepository: async address => {
+      const found = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s]+)\/([^/\s#?]+)(?:\/tree\/([^/\s#?]+))?/i.exec(address.trim())
+      if (!found) throw new Error('Informe o endereço de um repositório do GitHub, como https://github.com/dono/repositorio')
+      const [owner, repo] = [found[1], found[2].replace(/\.git$/i, '')]
+      const api = async (path: string) => {
+        const response = await http.request({ url: `https://api.github.com/repos/${owner}/${repo}${path}`, headers: { Accept: 'application/vnd.github+json' } })
+        const text = new TextDecoder().decode(await readBody(response.body))
+        if (response.statusCode === 404) throw new Error('Repositório não encontrado. Ele precisa ser público.')
+        if (response.statusCode === 403 || response.statusCode === 429) throw new Error('O GitHub limitou as consultas deste aparelho. Tente de novo daqui a pouco.')
+        if (response.statusCode !== 200) throw new Error(`O GitHub respondeu ${response.statusCode}`)
+        return JSON.parse(text)
+      }
+      // shortcut: a branch with a slash in its name is read as its first part; use the default branch address then.
+      const branch: string = found[3] ?? (await api('')).default_branch
+      const tree = await api(`/git/trees/${encodeURIComponent(branch)}?recursive=1`)
+      const segments = (path: string) => path.split('/').map(encodeURIComponent).join('/')
+      const files = (tree.tree as { type: string; path: string; size?: number }[])
+        .filter(entry => entry.type === 'blob' && /\.(pdf|epub)$/i.test(entry.path))
+        .map(entry => ({ path: entry.path, size: entry.size ?? 0, url: `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${segments(entry.path)}` }))
+      return { repo, branch, files, truncated: !!tree.truncated }
+    },
+
     attachLink: async (address, folder) => {
       const url = new URL(address)
       if (!/^https?:$/.test(url.protocol)) throw new Error('Use um link http ou https')
