@@ -9,7 +9,11 @@ const kind = (path: string) => (/\.epub$/i.test(path) ? 'EPUB' : 'PDF')
 
 type Stage = 'link' | 'scanning' | 'choose' | 'adding' | 'done'
 
-/** Adds every PDF and EPUB of a public GitHub repository, after the person picks which ones. */
+/**
+ * Adds every PDF and EPUB of a public GitHub repository, after the person picks which ones.
+ * Each finished download is committed and pushed before the next starts, so a
+ * long bulk add lands on GitHub one commit per file instead of all at the end.
+ */
 export function BulkAdd({ folder, onClose, onDone }: { folder: string; onClose(): void; onDone(): void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const stop = useRef(false)
@@ -18,7 +22,7 @@ export function BulkAdd({ folder, onClose, onDone }: { folder: string; onClose()
   const [error, setError] = useState('')
   const [scan, setScan] = useState<RemoteScan>()
   const [picked, setPicked] = useState<Set<string>>(new Set())
-  const [progress, setProgress] = useState({ done: 0, total: 0, current: '' })
+  const [progress, setProgress] = useState({ done: 0, total: 0, current: '', phase: '', added: 0 })
   const [failed, setFailed] = useState<string[]>([])
   useEffect(() => dialog.current!.showModal(), [])
 
@@ -64,19 +68,42 @@ export function BulkAdd({ folder, onClose, onDone }: { folder: string; onClose()
   const add = async () => {
     const chosen = files.filter(f => picked.has(f.path))
     const problems: string[] = []
+    let added = 0
+    let sent = 0
     stop.current = false
     setStage('adding')
-    for (const [i, file] of chosen.entries()) {
-      if (stop.current) break
-      setProgress({ done: i, total: chosen.length, current: file.path })
-      const dirs = file.path.split('/').slice(0, -1).map(safe)
-      try {
-        await window.brain.attachLink(file.url, [...folder.split('/'), safe(scan!.repo), ...dirs].join('/'))
-      } catch (e) {
-        problems.push(`${file.path}: ${messageOf(e)}`)
+    // Flush whatever was already pending first, so it does not ride along
+    // in the first download's commit: from here on, one commit per file.
+    setProgress({ done: 0, total: chosen.length, current: '', phase: 'Enviando o que já estava pendente para o GitHub…', added })
+    const flushed = await window.brain.sync()
+    if (!flushed.ok) {
+      problems.push(`Não consegui enviar o que já estava pendente, então nada foi baixado: ${flushed.message}`)
+    } else {
+      for (const file of chosen) {
+        if (stop.current) break
+        const dirs = file.path.split('/').slice(0, -1).map(safe)
+        try {
+          setProgress({ done: sent, total: chosen.length, current: file.path, phase: 'Baixando', added })
+          const path = await window.brain.attachLink(file.url, [...folder.split('/'), safe(scan!.repo), ...dirs].join('/'))
+          added++
+          // Commit only this download (the file and its .desc.md), then push
+          // it before the next one starts. The generated map is folded into
+          // this same commit by sync(), so history gets one entry per file.
+          setProgress({ done: sent, total: chosen.length, current: file.path, phase: 'Enviando para o GitHub', added })
+          await window.brain.commit(`Adiciona ${path}`)
+          const result = await window.brain.sync()
+          if (!result.ok) throw new Error(`baixou, mas não foi para o GitHub: ${result.message}`)
+          sent++
+          for (const copy of result.conflicts) problems.push(`Cópia de conflito criada ao enviar ${file.path}: ${copy}`)
+        } catch (e) {
+          problems.push(`${file.path}: ${messageOf(e)}`)
+          // A file that downloaded but did not push would be bundled into
+          // the next file's commit, so stop instead of carrying on.
+          if (added > sent) break
+        }
       }
     }
-    setProgress(p => ({ ...p, done: p.total - problems.length }))
+    setProgress({ done: sent, total: chosen.length, current: '', phase: '', added })
     setFailed(problems)
     setStage('done')
     onDone()
@@ -144,16 +171,17 @@ export function BulkAdd({ folder, onClose, onDone }: { folder: string; onClose()
       )}
       {stage === 'adding' && (
         <>
-          <p>Adicionando {Math.min(progress.done + 1, progress.total)} de {progress.total}…</p>
+          <p>{progress.current ? `${progress.phase || 'Adicionando'} ${Math.min(progress.done + 1, progress.total)} de ${progress.total}…` : progress.phase}</p>
           <progress aria-label="Adicionando" max={progress.total} value={progress.done} />
           <p><small>{progress.current}</small></p>
+          <p><small>Cada arquivo concluído é enviado ao GitHub na hora, em um commit próprio.</small></p>
           <p className="actions"><button className="button" onClick={() => { stop.current = true }}>Parar</button></p>
         </>
       )}
       {stage === 'done' && (
         <>
-          <p>{progress.done} arquivo(s) adicionado(s) em {folder}/{scan!.repo}. Eles só vão para o GitHub quando você fizer Push.</p>
-          {failed.length > 0 && <><p>Não consegui adicionar {failed.length}:</p><ul className="tree">{failed.map(f => <li key={f}><small>{f}</small></li>)}</ul></>}
+          <p>{progress.done} arquivo(s) adicionado(s) em {folder}/{scan!.repo} e enviado(s) ao GitHub, um commit por arquivo.{progress.added > progress.done && ' Um arquivo baixou mas ficou neste aparelho, aguardando Push.'}</p>
+          {failed.length > 0 && <><p>Problemas ({failed.length}):</p><ul className="tree">{failed.map(f => <li key={f}><small>{f}</small></li>)}</ul></>}
           <p className="actions"><button className="primary" autoFocus onClick={close}>OK</button></p>
         </>
       )}

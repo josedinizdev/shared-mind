@@ -297,16 +297,23 @@ test('bulk add lists the PDFs and EPUBs of a public repository, lets some be unc
   await expect(dialog.getByRole('button', { name: 'Adicionar 0' })).toBeDisabled()
   await dialog.getByRole('button', { name: 'Marcar todos', exact: true }).click()
   await dialog.getByRole('checkbox', { name: 'teses/' }).uncheck() // a whole folder at once
-  await dialog.getByRole('checkbox', { name: /^Solto.PDF/ }).uncheck() // and one file
-  await expect(dialog.getByRole('button', { name: 'Adicionar 1' })).toBeVisible()
-  await dialog.getByRole('button', { name: 'Adicionar 1' }).click()
-  await expect(dialog).toContainText('1 arquivo(s) adicionado(s) em inbox/livros', { timeout: 60000 })
+  await expect(dialog.getByRole('button', { name: 'Adicionar 2' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Adicionar 2' }).click()
+  await expect(dialog).toContainText('2 arquivo(s) adicionado(s) em inbox/livros e enviado(s) ao GitHub, um commit por arquivo', { timeout: 60000 })
   await dialog.getByRole('button', { name: 'OK' }).click()
-  await sync(app)
+  // No manual Push: each download already went to GitHub in its own commit.
   const ai = server.clone()
   expect(existsSync(join(ai.cwd, 'inbox/livros/romances/Conto.epub'))).toBe(true)
+  expect(existsSync(join(ai.cwd, 'inbox/livros/Solto.PDF'))).toBe(true)
   expect(existsSync(join(ai.cwd, 'inbox/livros/teses/Um.pdf'))).toBe(false)
-  expect(existsSync(join(ai.cwd, 'inbox/livros/Solto.PDF'))).toBe(false)
+  const subjects = ai.git('log', '--format=%s').split('\n').filter(subject => subject.startsWith('Adiciona inbox/livros/'))
+  expect(subjects).toEqual([
+    'Adiciona inbox/livros/romances/Conto.epub',
+    'Adiciona inbox/livros/Solto.PDF',
+  ])
+  const newest = ai.git('show', '--name-only', '--format=', 'HEAD')
+  expect(newest).toContain('inbox/livros/romances/Conto.epub')
+  expect(newest).not.toContain('Solto.PDF')
 })
 
 test('a link being edited can be clicked to be fixed', async ({ app }) => {
