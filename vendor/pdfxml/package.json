@@ -1,0 +1,92 @@
+{
+  "name": "pdfxml",
+  "version": "0.3.1",
+  "type": "module",
+  "license": "Apache-2.0",
+  "private": false,
+  "homepage": "https://github.com/josedinizdev/pdfxml#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josedinizdev/pdfxml.git"
+  },
+  "bugs": {
+    "url": "https://github.com/josedinizdev/pdfxml/issues"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node scripts/test-all.mjs && node --test scripts/test-lib.mjs scripts/test-server.mjs",
+    "prettier": "prettier . --write",
+    "version": "npm version minor",
+    "version-fix": "npm version patch",
+    "publish": "npm publish",
+    "site:dev": "npm run dev --prefix web",
+    "site:build": "npm run build --prefix web",
+    "portable": "npx tsc && npx ncc build dist/program.js -o portable"
+  },
+  "bin": {
+    "pdfxml": "./dist/program.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/lib/server.d.ts",
+      "default": "./dist/lib/server.js"
+    }
+  },
+  "files": [
+    "dist",
+    "tsconfig.json",
+    "LICENSE",
+    "CONTRIBUTING.md",
+    "CHANGELOG.md",
+    "README.md",
+    "docs"
+  ],
+  "keywords": [
+    "pdf",
+    "xml",
+    "pdfxml",
+    "pdf-xml",
+    "pdfkit",
+    "pdf-generator",
+    "invoice",
+    "receipt",
+    "danfe",
+    "nfe",
+    "barcode",
+    "qrcode",
+    "svg",
+    "printing",
+    "template",
+    "printer",
+    "print"
+  ],
+  "author": "José Diogo Caetano Diniz <contato@josedinizdev.com.br> (https://josedinizdev.com.br)",
+  "description": "Generate PDFs from declarative XML: layout, tables, QR codes, barcodes, SVG, automatic page breaks. Library, CLI and HTTP server.",
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@types/pdfkit": "^0.17.6",
+    "@types/qrcode": "1.5.5",
+    "@types/svg-to-pdfkit": "0.1.4",
+    "@vercel/ncc": "^0.45.0",
+    "prettier": "3.9.4",
+    "ts-node": "^10.9.2",
+    "typescript": "5.9.2"
+  },
+  "dependencies": {
+    "bwip-js": "^4.7.0",
+    "fast-xml-parser": "^5.8.0",
+    "pdfkit": "^0.18.0",
+    "qrcode": "^1.5.4",
+    "svg-to-pdfkit": "^0.1.8"
+  }
+}

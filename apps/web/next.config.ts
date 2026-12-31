@@ -7,6 +7,15 @@ const local = process.env.SHARED_MIND_E2E ? ' http://127.0.0.1:*' : ''
 // React needs eval in development only.
 const dev = process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''
 
+const secure = (pdf = false) => [
+  {
+    key: 'Content-Security-Policy',
+    value: `default-src 'self'; script-src 'self' 'unsafe-inline'${dev}; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'${local}; object-src ${pdf ? "'self' blob:" : "'none'"}; base-uri 'none'; form-action 'self'; frame-ancestors 'none'${pdf ? "; frame-src 'self' blob:" : ''}`,
+  },
+  { key: 'Referrer-Policy', value: 'no-referrer' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+]
+
 export default {
   poweredByHeader: false,
   agentRules: false,
@@ -26,15 +35,9 @@ export default {
     source: '/git/:owner/:repo/:service(info/refs|git-upload-pack|git-receive-pack)',
     destination: 'https://github.com/:owner/:repo/:service',
   }],
-  headers: async () => [{
-    source: '/:path*',
-    headers: [
-      {
-        key: 'Content-Security-Policy',
-        value: `default-src 'self'; script-src 'self' 'unsafe-inline'${dev}; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'${local}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
-      },
-      { key: 'Referrer-Policy', value: 'no-referrer' },
-      { key: 'X-Content-Type-Options', value: 'nosniff' },
-    ],
-  }],
+  // Only the PDF page may show a blob: PDF in a frame (Chrome's viewer also needs object-src); every other page keeps the strict policy.
+  headers: async () => [
+    { source: '/pdfxml', headers: secure(true) },
+    { source: '/((?!pdfxml$).*)', headers: secure() },
+  ],
 } satisfies NextConfig

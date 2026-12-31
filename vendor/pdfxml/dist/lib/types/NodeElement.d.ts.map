@@ -1,0 +1,1 @@
+{"version":3,"file":"NodeElement.d.ts","sourceRoot":"","sources":["../../../lib/types/NodeElement.ts"],"names":[],"mappings":"AAmBA,OAAO,EAAE,SAAS,EAAE,MAAM,gBAAgB,CAAC;AAE3C;;;;;GAKG;AACH,MAAM,WAAW,WAAW;IAC1B,IAAI,EAAE,MAAM,CAAC;IACb,KAAK,EAAE,SAAS,CAAC;IACjB,QAAQ,EAAE,KAAK,CAAC,WAAW,GAAG,MAAM,CAAC,CAAC;CACvC"}
