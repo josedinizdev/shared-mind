@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildMap, isNote, isSafePath, isValidName, linkResolver, mapFiles, parseLinks, renameLinks } from './index.ts'
+import { buildMap, isNote, isSafePath, isValidName, linkResolver, mapFiles, parseLinks, renameLinks, renderDiagram } from './index.ts'
 
 test('parseLinks reads target, section and label, and skips code', () => {
   const text = 'a [[Um]] [[p/Dois|dois]] [[Três#sec]] `[[x]]`\n```\n[[y]]\n```\n[[Fim]]\n~~~\n[[z]]'
@@ -72,4 +72,14 @@ test('the map files do not depend on note order, and an empty brain works', () =
 
 test('inline triple backticks do not swallow the links after them', () => {
   assert.deepEqual(parseLinks('```npm i``` instala\n[[Ana]]\n   ```js\n[[x]]\n   ```\n[[Fim]]').map(l => l.target), ['Ana', 'Fim'])
+})
+
+test('renderDiagram draws architecture and workflow, escapes text and rejects broken input', () => {
+  const svg = renderDiagram({ components: [{ id: 'a', label: 'A & B', row: 0, col: 0 }, { id: 'b', label: 'B', row: 0, col: 1 }], connections: [{ from: 'a', to: 'b', label: 'vai' }] })
+  assert.match(svg, /^<svg[\s\S]*<\/svg>\n$/)
+  assert.ok(svg.includes('A &amp; B') && svg.includes('>vai<'))
+  assert.match(renderDiagram({ lanes: [{ id: 'x' }], nodes: [{ id: 'n', lane: 'x', col: 0 }], edges: [] }), /<svg/)
+  assert.throws(() => renderDiagram({ components: [] }), /não tem nós/)
+  assert.throws(() => renderDiagram({ components: [{ id: 'a' }] }), /row e col/)
+  assert.throws(() => renderDiagram({ components: [{ id: 'a', row: 0, col: 0 }], connections: [{ from: 'a', to: 'z' }] }), /não existe: z/)
 })

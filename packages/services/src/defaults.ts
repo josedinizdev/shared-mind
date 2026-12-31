@@ -1,4 +1,5 @@
 import type { Note } from '@shared-mind/model'
+import { desenhar } from './desenhar.ts'
 
 const agents = `# Shared Mind: instruções para IA
 
@@ -47,6 +48,10 @@ source: foto.png
 ---
 \`\`\`
 
+## Ferramentas da IA
+
+Para desenhar diagramas e gerar PDFs, leia \`.tools/INSTRUCOES.md\` antes. O app mantém esse arquivo e o \`.tools/desenhar.mjs\` sempre atualizados: não os edite.
+
 ## Regras
 
 - Faça pull antes de editar. Commits pequenos, push ao terminar. Nunca use force push.
@@ -56,6 +61,52 @@ source: foto.png
 - Mantenha \`index.md\` atualizado ao criar, renomear ou apagar notas importantes.
 - Ao achar um arquivo com \`(conflito ...)\` no nome, junte o conteúdo na nota original e apague a cópia.
 - Nunca grave senhas, tokens ou chaves.
+`
+
+const instructions = `# Ferramentas da IA
+
+Este arquivo é mantido pelo app e refeito a cada sincronização. Não o edite: suas regras vão no \`AGENTS.md\`.
+
+## Desenhos
+
+Para desenhar um fluxo ou uma arquitetura, escreva um JSON no formato do [archify](https://github.com/tt-a1i/archify) e gere o SVG com o script do repositório, que não precisa de instalação nem de internet:
+
+\`\`\`
+node .tools/desenhar.mjs files/Pagamento.diagram.json files/Pagamento.svg
+\`\`\`
+
+Guarde o JSON e o SVG em \`files/\` e crie \`Pagamento.desc.md\` com \`source: Pagamento.svg\`, descrevendo o desenho. Para mudar o desenho, edite o JSON e gere de novo.
+
+\`\`\`json
+{
+  "diagram_type": "architecture",
+  "meta": { "title": "Pagamento" },
+  "components": [
+    { "id": "app", "type": "frontend", "label": "App", "sublabel": "Checkout", "row": 0, "col": 0 },
+    { "id": "api", "type": "backend", "label": "API", "row": 0, "col": 1 },
+    { "id": "db", "type": "database", "label": "Pedidos", "row": 0, "col": 2 }
+  ],
+  "connections": [
+    { "from": "app", "to": "api", "label": "Envia pedido", "variant": "emphasis" },
+    { "from": "api", "to": "db", "label": "Grava", "variant": "dashed" }
+  ]
+}
+\`\`\`
+
+- Cada nó tem \`id\`, \`label\`, \`row\` e \`col\` (inteiros, a partir de 0). \`sublabel\` e \`type\` são opcionais. \`type\`: \`frontend\`, \`backend\`, \`database\`, \`external\`, \`messagebus\` ou \`security\`.
+- Fluxos usam \`"diagram_type": "workflow"\`, \`lanes\` (\`[{ "id": "ui", "label": "Tela" }]\`), \`nodes\` com \`lane\` no lugar de \`row\`, e \`edges\` no lugar de \`connections\`.
+- \`variant\` da ligação: \`emphasis\` (grossa) ou \`dashed\` (tracejada).
+- As ligações são retas. Ponha nós que se ligam em células vizinhas, para a linha não passar por cima de outro nó.
+
+## PDFs
+
+Sempre que precisar gerar um PDF, use o **pdfxml**, nunca outra biblioteca. O XML é a fonte do PDF e fica guardado para manutenção:
+
+- Guarde o XML em \`files/Contrato.pdfxml\`, ao lado de \`files/Contrato.pdf\`. Para mudar o PDF, edite o XML e gere de novo com o mesmo nome. Nunca edite o PDF.
+- Antes de escrever, leia o \`LLM_GUIDE.md\` e o \`TAGS.md\` em \`/pdfxml/\` no endereço do app (por exemplo \`https://seu-app/pdfxml/LLM_GUIDE.md\`). Só use as tags e atributos de lá.
+- Para gerar e testar sem instalar nada: abra \`/pdfxml\` no app, sem login, e cole o XML, ou chame \`await window.gerarPdfxml(xml, { Format: 'A4' })\`, que devolve o PDF em base64 ou o erro. Nada sai do navegador.
+- Com Node: \`npx pdfxml --xml=files/Contrato.pdfxml --output=files/Contrato.pdf --format=A4\`. A versão do npm pode ser mais antiga que a da página; se faltar uma tag, use a página.
+- O app cria o \`Contrato.desc.md\` a partir do PDF. Suas anotações vão em outra nota.
 `
 
 const index = `# Índice
@@ -75,4 +126,10 @@ export const defaultFiles: Note[] = [
   { path: 'CLAUDE.md', text: '@AGENTS.md\n' },
   { path: 'index.md', text: index },
   ...['inbox', 'people', 'projects', 'notes', 'files'].map(folder => ({ path: `${folder}/.gitkeep`, text: '' })),
+]
+
+/** Files the app keeps current on every sync, in existing repositories too. AGENTS.md is not here because the person edits it. */
+export const managedFiles: Note[] = [
+  { path: '.tools/INSTRUCOES.md', text: instructions },
+  { path: '.tools/desenhar.mjs', text: desenhar },
 ]

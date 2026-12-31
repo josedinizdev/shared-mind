@@ -38,6 +38,10 @@ export interface BrainApi {
   readFile(path: string): Promise<Uint8Array>
   /** Adds a file and its .desc.md. Returns the path it got. */
   attach(name: string, bytes: Uint8Array): Promise<string>
+  /** Replaces the file at this path, or creates it there. Unlike attach, never picks another name. */
+  save(path: string, bytes: Uint8Array): Promise<void>
+  /** Downloads the file a link points to, if it is a kind that can be converted, and attaches it. */
+  attachLink(url: string): Promise<string>
   /** Hands a file to another app. Only where download links do not work. */
   share?(path: string): Promise<void>
   /** Newest first. Pass the last id received to get the next page. */

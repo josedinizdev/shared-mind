@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { titleOf } from '@shared-mind/utils'
+import { DiagramEditor } from './DiagramEditor.tsx'
 
-const images: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
+const images: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' }
 
-export function Attachment({ path, description, onOpen }: { path: string; description?: string; onOpen(path: string): void }) {
+export function Attachment({ path, description, onOpen, onSaved }: { path: string; description?: string; onOpen(path: string): void; onSaved(): void }) {
   const [url, setUrl] = useState('')
   const type = images[path.slice(path.lastIndexOf('.') + 1).toLowerCase()]
 
@@ -23,6 +24,7 @@ export function Attachment({ path, description, onOpen }: { path: string; descri
 
   return (
     <div className="attachment">
+      {/\.diagram\.json$/i.test(path) && <DiagramEditor path={path} onSaved={onSaved} />}
       {url && type && <img src={url} alt={titleOf(path)} />}
       <p>
         {description && <button className="primary" onClick={() => onOpen(description)}>Ler em Markdown</button>}

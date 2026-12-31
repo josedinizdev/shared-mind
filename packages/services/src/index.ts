@@ -1,8 +1,9 @@
 import git, { type HttpClient, type PromiseFsClient } from 'isomorphic-git'
 import type { BrainApi, Change, Note, SyncError, SyncResult } from '@shared-mind/model'
 import { buildMap, byText, descriptionOf, isAttachment, isConvertible, isNote, isSafePath, isValidName, linkResolver, mapFiles, renameLinks, titleOf } from '@shared-mind/utils'
-import { defaultFiles } from './defaults.ts'
+import { defaultFiles, managedFiles } from './defaults.ts'
 import { conflictPath, mergeText } from './merge.ts'
+import { readBody } from './webview/http.ts'
 
 export interface Platform {
   /** Node's fs, or anything with the same promise calls. */
@@ -262,6 +263,10 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
         }
       }
     }
+    for (const { path, text } of managedFiles) {
+      const entry = await entryOf(text)
+      if (files.get(path)?.oid !== entry.oid) files.set(path, entry)
+    }
     const notes = new Map((await notesIn(files)).map(note => [note.path, note.text]))
     for (const [path, { oid }] of [...files].filter(([path]) => isAttachment(path) && isConvertible(path))) {
       const description = descriptionOf(path, at => notes.get(at))
@@ -314,7 +319,7 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
     }
   }
 
-  return {
+  const brain: BrainApi = {
     repository: () => exclusive(async () => ((await head()) && (await config(`remote.${remote}.url`))) || null),
 
     connect: (address, newToken) => exclusive(async () => {
@@ -433,9 +438,27 @@ export function createBrain({ fs, http, dir, author, token, convert }: Platform)
       return { before: await at(commit.parent[0]), after: await at(oid) }
     }),
 
+    save: (path, bytes) => exclusive(async () => {
+      if (!isSafePath(path) || !isValidName(path.slice(path.lastIndexOf('/') + 1)) || !isAttachment(path)) throw new Error(`Nome de arquivo inválido: ${path}`)
+      if (bytes.length > 50 * 1024 * 1024) throw new Error('O arquivo passa de 50 MB')
+      const oid = await git.writeBlob({ ...repo, blob: bytes })
+      await writeDrafts({ ...(await readDrafts()), [path]: { oid } })
+    }),
+
+    attachLink: async address => {
+      const url = new URL(address)
+      if (!/^https?:$/.test(url.protocol)) throw new Error('Use um link http ou https')
+      const name = decodeURIComponent(url.pathname.slice(url.pathname.lastIndexOf('/') + 1))
+      if (!isConvertible(name)) throw new Error('O link precisa apontar para um arquivo PDF, DOCX, XLSX, PPTX, HTML, CSV ou IPYNB')
+      const response = await http.request({ url: url.href })
+      if (response.statusCode !== 200) throw new Error(`O link respondeu ${response.statusCode}`)
+      return brain.attach(name, await readBody(response.body))
+    },
+
     pull: () => exclusive(() => run(false)),
     sync: () => exclusive(() => run(true)),
   }
+  return brain
 }
 
 function cleanUrl(address: string) {

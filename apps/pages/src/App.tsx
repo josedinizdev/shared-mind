@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Command, FilePlus, Files, GitFork, House, Menu, PanelLeft, PanelRight, Paperclip, RefreshCw, Search, Trash2, X } from 'lucide-react'
+import { Command, FilePlus, Files, GitFork, House, Menu, PanelLeft, PanelRight, Link2, Paperclip, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import type { Note, SyncResult } from '@shared-mind/model'
 import { buildMap, descriptionOf, folderOf, isNote, isValidName, linkResolver, maskCode, titleOf } from '@shared-mind/utils'
 import { Attachment } from './Attachment.tsx'
@@ -199,6 +199,23 @@ export function App() {
     }
   })
 
+  const attachLink = () => {
+    const link = prompt('Link de um PDF, DOCX, XLSX, PPTX, HTML, CSV ou IPYNB')?.trim()
+    if (!link) return
+    attempt(async () => {
+      setBusy(true)
+      setStatus('Baixando…')
+      try {
+        const added = await window.brain.attachLink(link)
+        await reload()
+        show(added)
+      } finally {
+        setStatus('')
+        setBusy(false)
+      }
+    })
+  }
+
   useEffect(() => {
     window.brain.repository().then(async url => {
       if (url) await reload()
@@ -222,6 +239,7 @@ export function App() {
     { label: 'Buscar em todas as notas', key: 'shift+f', run: () => setLeft('search') },
     { label: 'Sincronizar', key: 'shift+s', run: () => sync() },
     { label: 'Adicionar arquivo', run: () => picker.current!.click() },
+    { label: 'Adicionar link', run: attachLink },
     { label: 'Mostrar ou ocultar arquivos', run: () => setLeft(left ? null : 'files') },
     { label: 'Mostrar ou ocultar links', run: () => setRight(!right) },
     { label: 'Fechar aba', key: 'w', run: () => active && close(active) },
@@ -285,7 +303,7 @@ export function App() {
 
   return (
     <div className="app" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); attach(e.dataTransfer.files) }}>
-      <input ref={picker} type="file" multiple hidden aria-label="Escolher arquivos" onChange={e => { attach(e.target.files!).then(() => { if (picker.current) picker.current.value = '' }) }} />
+      <input ref={picker} type="file" multiple hidden accept=".md,.pdf,.docx,.xlsx,.pptx,.html,.htm,.csv,.ipynb" aria-label="Escolher arquivos" onChange={e => { attach(e.target.files!).then(() => { if (picker.current) picker.current.value = '' }) }} />
 
       <div className="ribbon" role="toolbar" aria-label="Ações">
         {icon('Início', <House />, () => show(), !active)}
@@ -294,6 +312,7 @@ export function App() {
         {icon('Nova nota', <FilePlus />, () => createIn('inbox'))}
         {icon('Grafo', <GitFork />, () => show(GRAPH), active === GRAPH)}
         {icon('Adicionar arquivo', <Paperclip />, () => picker.current!.click())}
+        {icon('Adicionar link', <Link2 />, attachLink)}
         {icon('Comandos', <Command />, () => setPalette('commands'))}
         {icon('Sincronizar', syncIcon, () => sync())}
       </div>
@@ -335,7 +354,7 @@ export function App() {
         {active && files.includes(active) && (
           <article key={active}>
             <h1 className="title">{titleOf(active)}</h1>
-            <Attachment path={active} onOpen={show}
+            <Attachment path={active} onOpen={show} onSaved={() => { attempt(reload) }}
               description={notes.find(n => n.path === descriptionOf(active, at => notes.find(n => n.path === at)?.text))?.path} />
           </article>
         )}

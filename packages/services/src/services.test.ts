@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { join } from 'node:path'
+import { createServer } from 'node:http'
 import { test, type TestContext } from 'node:test'
 import http from 'isomorphic-git/http/node'
 import { convert } from './convert.ts'
@@ -32,10 +34,15 @@ test('an empty repository gets the default files, readable by plain git', async 
   const brain = await connected()
   assert.equal(await brain.repository(), server.url)
   const ai = server.clone()
-  for (const file of ['AGENTS.md', 'CLAUDE.md', 'index.md', 'graph/graph.json', 'graph/REPORT.md', 'people/.gitkeep', 'projects/.gitkeep', 'inbox/.gitkeep', 'notes/.gitkeep'])
+  for (const file of ['AGENTS.md', 'CLAUDE.md', 'index.md', 'graph/graph.json', 'graph/REPORT.md', 'people/.gitkeep', '.tools/desenhar.mjs', '.tools/INSTRUCOES.md', 'projects/.gitkeep', 'inbox/.gitkeep', 'notes/.gitkeep'])
     assert.ok(fs.existsSync(join(ai.cwd, file)), file)
   assert.deepEqual((await brain.load()).map(n => n.path), ['index.md'])
   ai.git('fsck', '--strict')
+
+  const diagram = join(ai.cwd, 'Fluxo.diagram.json')
+  fs.writeFileSync(diagram, JSON.stringify({ meta: { title: 'Fluxo' }, components: [{ id: 'a', label: 'A & B', row: 0, col: 0 }, { id: 'b', label: 'B', row: 0, col: 1 }], connections: [{ from: 'a', to: 'b', label: 'vai' }] }))
+  execFileSync('node', [join(ai.cwd, '.tools/desenhar.mjs'), diagram])
+  assert.match(fs.readFileSync(join(ai.cwd, 'Fluxo.svg'), 'utf8'), /<svg[\s\S]*A &amp; B[\s\S]*<\/svg>/)
 })
 
 test('existing files and other branches names are respected', async t => {
@@ -45,10 +52,15 @@ test('existing files and other branches names are respected', async t => {
   fs.mkdirSync(join(ai.cwd, 'people'))
   fs.writeFileSync(join(ai.cwd, 'people/Ana.md'), 'oi')
   fs.writeFileSync(join(ai.cwd, 'foto.png'), Buffer.from([0, 255, 1]))
+  fs.mkdirSync(join(ai.cwd, '.tools'))
+  fs.writeFileSync(join(ai.cwd, '.tools/desenhar.mjs'), 'versão velha')
   ai.push()
   await connected()
   ai.git('pull', '-q', 'origin', 'main')
   assert.equal(fs.readFileSync(join(ai.cwd, 'AGENTS.md'), 'utf8'), 'minhas regras')
+  // What the app owns is brought up to date, even where the repository already had it.
+  assert.match(fs.readFileSync(join(ai.cwd, '.tools/desenhar.mjs'), 'utf8'), /renderDiagram/)
+  assert.match(fs.readFileSync(join(ai.cwd, '.tools/INSTRUCOES.md'), 'utf8'), /## Desenhos[\s\S]*## PDFs/)
   assert.equal(fs.existsSync(join(ai.cwd, 'people/.gitkeep')), false)
   assert.deepEqual([...fs.readFileSync(join(ai.cwd, 'foto.png'))], [0, 255, 1])
 })
@@ -215,6 +227,20 @@ test('history tells what each commit did, by the app and by the AI', async t => 
   assert.deepEqual(seen, ['Atualiza o mapa', 'IA', 'Atualiza a', 'Prepara o cérebro'])
 })
 
+test('a link to a convertible file is downloaded and described, any other is refused', async t => {
+  const { connected } = await setup(t)
+  const brain = await connected()
+  const site = createServer((req, res) => res.writeHead(req.url === '/gone.csv' ? 404 : 200).end('nome,papel\nAna,design\n'))
+  await new Promise<void>(ok => site.listen(0, '127.0.0.1', ok))
+  t.after(() => { site.close() })
+  const base = `http://127.0.0.1:${(site.address() as { port: number }).port}`
+  assert.equal(await brain.attachLink(`${base}/Equipe%20nova.csv`), 'files/Equipe nova.csv')
+  assert.match((await textIn(brain, 'files/Equipe nova.desc.md'))!, /Ana/)
+  await assert.rejects(brain.attachLink(`${base}/foto.png`), /precisa apontar/)
+  await assert.rejects(brain.attachLink(`${base}/gone.csv`), /404/)
+  await assert.rejects(brain.attachLink('ftp://x/a.pdf'), /http/)
+})
+
 test('mergeText', () => {
   assert.equal(mergeText('a\nb\nc\nX', 'a\nb\nc\nd', 'A\nb\nc\nd'), 'A\nb\nc\nX')
   assert.equal(mergeText('x', 'a', 'y'), undefined)
@@ -230,6 +256,9 @@ test('attachments get a .desc.md, whether added in the app or pushed by the AI',
   await brain.attach('Equipe.html', new TextEncoder().encode('<h1>Oi</h1>'))
   assert.match((await textIn(brain, 'files/Equipe.html.desc.md'))!, /# Oi/)
   await brain.attach('foto.png', new Uint8Array([0, 255, 7]))
+  await brain.save('files/Equipe.csv', new TextEncoder().encode('nome\nBia\n'))
+  assert.equal(new TextDecoder().decode(await brain.readFile('files/Equipe.csv')), 'nome\nBia\n')
+  await assert.rejects(brain.save('../fora.txt', csv), /inválido/)
   assert.deepEqual(await brain.sync(), done)
   assert.deepEqual([...(await brain.readFile('files/foto.png'))], [0, 255, 7])
 
